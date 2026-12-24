@@ -33,6 +33,10 @@ class Check(unittest.TestCase):
             self.assertEqual(self.why(rules=r), "needs a link, clicks or signups", r)
         self.assertIsNone(self.why(rules="Download footage from the Drive link. Caption must include #BrandPartner."))
 
+    def test_skips_ugc(self):
+        c = cc.parse(page().replace("Demo Campaign", "Demo UGC Campaign: $2.00"), URL)
+        self.assertEqual(cc.reject_reason(c, CFG), "UGC or music, not clipping")
+
     def test_warning(self):
         c = cc.parse(page(rules="At least 40% of the audience must be in Tier 1 countries."), URL)
         self.assertEqual(c["warnings"], ["audience country rule"])

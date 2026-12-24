@@ -122,6 +122,8 @@ def reject_reason(c, cfg):
         return "budget unknown"
     if c["budget_left"] < cfg["min_budget_left_usd"]:
         return "budget nearly gone"
+    if re.search(r"\b(?:UGC|Music) Campaign", c["title"], re.I):
+        return "UGC or music, not clipping"
     if c["link_rule"]:
         return "needs a link, clicks or signups"
     return None
@@ -199,7 +201,7 @@ def main():
             reasons[why] = reasons.get(why, 0) + 1
         else:
             kept.append(c)
-    kept.sort(key=lambda c: (len(c["warnings"]), -c["rate_per_1k"]))
+    kept.sort(key=lambda c: ("clip" not in c["title"].lower(), len(c["warnings"]), -c["rate_per_1k"]))
     with open("campaigns.json", "w") as f:
         json.dump(kept, f, indent=2)
     out = report(kept, reasons, len(urls), unread)

@@ -1,8 +1,6 @@
 name: Check campaigns
 on:
   workflow_dispatch:
-  push:
-    branches: [campaign-checker]
   schedule:
     - cron: "17 */6 * * *"
 permissions:
