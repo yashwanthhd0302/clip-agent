@@ -30,6 +30,8 @@ LINK_RULES = [
 ]
 # These don't rule a campaign out, but a person should see them.
 WARNINGS = {
+    "some rules hidden until you join": r"(?:Content|Creator) requirements \d+ (?:rules?|requirements?) Visible once you join",
+    "pay depends on viewers' country": r"varies by audience country",
     "audience country rule": r"tier[ -]?(?:1|one)\b|\d+\s*% [^.]{0,60}(?:audience|viewers|views)[^.]{0,40}(?:US|USA|UK|United States)\b",
     "needs demographics proof": r"demo(?:graphics?)? (?:verification|proof|screenshot)|proof of demographics|analytics screenshot",
     "minimum engagement": r"\d(?:\.\d+)?\s*% engagement|engagement rate",
@@ -78,7 +80,7 @@ def clean(text):
     return re.sub(r"\s+", " ", re.sub(r"[\u200e\u200f\u2066-\u2069]", " ", text)).strip()
 
 
-def parse(page, url):
+def parse(page, url, platform="YouTube"):
     """Return campaign details, or None if this doesn't look like a campaign page."""
     p = Text()
     p.feed(page)
@@ -87,14 +89,18 @@ def parse(page, url):
     platforms = re.search(r"Platforms: ([^.]+)\.", body)
     if not status:
         return None
-    rate = re.search(r"\$([\d,]+(?:\.\d+)?) per 1,000 views", meta + " " + body)
-    left = re.search(r"\$([\d,]+(?:\.\d+)?)\s*remaining", body)
+    amount = r"\$([\d,]+(?:\.\d+)?)"
+    # Best source is the platform's own row; the summary line may give a range, so take its low end.
+    row = re.search(re.escape(platform) + r" Per 1K views " + amount + r"(?: Min payout " + amount + ")?", body)
+    rate = row or re.search(amount + r"(?:\s*[\u2013-]\s*\$[\d,.]+)? per 1,000 views", meta + " " + body)
+    left = re.search(amount + r" of \$[\d,.]+ budget left", body) or re.search(amount + r"\s*remaining", body)
     return {
         "title": clean(p.title),
         "url": url,
         "status": status.group(1),
         "platforms": [x.strip() for x in platforms.group(1).split(",")] if platforms else [],
         "rate_per_1k": money(rate.group(1)) if rate else None,
+        "min_payout": money(row.group(2)) if row and row.group(2) else None,
         "budget_left": money(left.group(1)) if left else None,
         "warnings": [n for n, rx in WARNINGS.items() if re.search(rx, body, re.I)],
         "link_rule": next((m.group(0) for rx in LINK_RULES if (m := re.search(rx, body, re.I))), None),
@@ -145,8 +151,8 @@ def report(kept, reasons, checked, unread):
     lines = [f"# {len(kept)} matching campaigns", "",
              f"Checked {checked} campaign pages; {unread} could not be read.", ""]
     if kept:
-        lines += ["| Campaign | Per 1K views | Budget left | Watch out for |", "|---|---|---|---|"]
-        lines += [f"| [{cell(c['title'])}]({c['url']}) | ${c['rate_per_1k']:.2f} | ${c['budget_left']:,.0f} "
+        lines += ["| Campaign | Per 1K views | Min payout | Budget left | Watch out for |", "|---|---|---|---|---|"]
+        lines += [f"| [{cell(c['title'])}]({c['url']}) | ${c['rate_per_1k']:.2f} | {'$%.2f' % c['min_payout'] if c['min_payout'] else '-'} | ${c['budget_left']:,.0f} "
                   f"| {', '.join(c['warnings']) or '-'} |" for c in kept]
     lines += ["", "Skipped:"] + [f"- {k}: {v}" for k, v in sorted(reasons.items(), key=lambda x: -x[1])]
     return "\n".join(lines) + "\n"
@@ -175,7 +181,7 @@ def main():
         time.sleep(cfg["delay_seconds"])
         try:
             page = fetch(url)
-            c = parse(page, url)
+            c = parse(page, url, cfg["platform"])
             if c is None and not unread:
                 print("First unreadable page:", url, clean(re.sub(r"<[^>]+>", " ", page))[:1500])
         except urllib.error.HTTPError as e:
@@ -189,9 +195,6 @@ def main():
             continue
         statuses[c["status"]] = statuses.get(c["status"], 0) + 1
         why = reject_reason(c, cfg)
-        if why == "budget unknown" and reasons.get(why, 0) in (0, 20, 60, 120):  # TEMP
-            t = c["text"]; i = t.lower().find("budget")
-            print("DEBUG", url, "|", t[:500], "| BUDGET:", [t[max(0, m.start()-80):m.start()+160] for m in re.finditer("budget", t, re.I)][:4])
         if why:
             reasons[why] = reasons.get(why, 0) + 1
         else:

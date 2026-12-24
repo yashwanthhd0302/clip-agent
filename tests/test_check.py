@@ -37,6 +37,14 @@ class Check(unittest.TestCase):
         c = cc.parse(page(rules="At least 40% of the audience must be in Tier 1 countries."), URL)
         self.assertEqual(c["warnings"], ["audience country rule"])
 
+    def test_newer_layout(self):
+        c = cc.parse("<title>x</title><p>A pays creators $0.25\u2013$1.00 per 1,000 views; varies by platform. Platforms: TikTok, YouTube. "
+                     "$4,461.43 of $4,500.00 budget left. Status: Accepting clips. TikTok Per 1K views $1.00 Min payout $1.00 "
+                     "YouTube Per 1K views $0.25 Min payout $5.00 Max payout $35.00 "
+                     "Content requirements 2 rules Visible once you join</p>", URL)
+        self.assertEqual((c["rate_per_1k"], c["min_payout"], c["budget_left"]), (0.25, 5.0, 4461.43))
+        self.assertEqual(c["warnings"], ["some rules hidden until you join"])
+
     def test_unreadable(self):
         self.assertIsNone(cc.parse("<title>Something else</title>", URL))
 
