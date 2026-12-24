@@ -156,6 +156,9 @@ def main():
     with open("config.json") as f:
         cfg = json.load(f)
     robots_txt, sitemap = fetch(SITE + "/robots.txt"), fetch(SITE + "/sitemap.xml")
+    if "<sitemapindex" in sitemap:  # the list is split across several files
+        parts = re.findall(r"<loc>\s*(" + re.escape(SITE) + r"/[^<\s]+)", sitemap)
+        sitemap = "".join(fetch(u) for u in parts if "campaign" in u) or sitemap
     robots = urllib.robotparser.RobotFileParser()
     robots.parse(robots_txt.splitlines())
     listed = campaign_urls(sitemap)
@@ -166,11 +169,14 @@ def main():
         print("robots.txt start:", robots_txt[:1500])
         sys.exit("No readable campaign pages in the sitemap: the site has changed or disallows this.")
     urls = urls[:cfg["max_pages_per_run"]]
-    kept, reasons, unread = [], {}, 0
+    kept, reasons, statuses, unread = [], {}, {}, 0
     for url in urls:
         time.sleep(cfg["delay_seconds"])
         try:
-            c = parse(fetch(url), url)
+            page = fetch(url)
+            c = parse(page, url)
+            if c is None and not unread:
+                print("First unreadable page:", url, clean(re.sub(r"<[^>]+>", " ", page))[:1500])
         except urllib.error.HTTPError as e:
             if e.code in (403, 429):
                 sys.exit(f"The site refused the request (HTTP {e.code}). Stopping.")
@@ -180,6 +186,7 @@ def main():
         if c is None:
             unread += 1
             continue
+        statuses[c["status"]] = statuses.get(c["status"], 0) + 1
         why = reject_reason(c, cfg)
         if why:
             reasons[why] = reasons.get(why, 0) + 1
@@ -190,6 +197,7 @@ def main():
         json.dump(kept, f, indent=2)
     out = report(kept, reasons, len(urls), unread)
     print(out)
+    print("Statuses seen:", statuses)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(out)

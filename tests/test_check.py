@@ -42,7 +42,8 @@ class Check(unittest.TestCase):
 
     def run_main(self, body):
         site = {"/robots.txt": "User-agent: *\nDisallow: /api/",
-                "/sitemap.xml": f"<url><loc>{URL}</loc><lastmod>2026-12-01</lastmod></url>"}
+                "/sitemap.xml": f"<sitemapindex><loc>{cc.SITE}/sitemap-campaigns.xml</loc></sitemapindex>",
+                "/sitemap-campaigns.xml": f"<url><loc>{URL}</loc><lastmod>2026-12-01</lastmod></url>"}
         here = os.getcwd()
         import tempfile
         with tempfile.TemporaryDirectory() as d:
