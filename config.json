@@ -1,0 +1,7 @@
+{
+  "platform": "YouTube",
+  "min_rate_per_1k_usd": 0.5,
+  "min_budget_left_usd": 100,
+  "max_pages_per_run": 300,
+  "delay_seconds": 1
+}

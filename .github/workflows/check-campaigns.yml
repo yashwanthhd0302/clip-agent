@@ -1,0 +1,24 @@
+name: Check campaigns
+on:
+  workflow_dispatch:
+  push:
+    branches: [campaign-checker]
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: read
+concurrency: check-campaigns
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover tests
+      - run: python3 check_campaigns.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campaigns
+          path: campaigns.json
+          if-no-files-found: ignore

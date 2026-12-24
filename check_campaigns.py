@@ -1,0 +1,196 @@
+"""Find open pay-per-view campaigns on Content Rewards' public pages.
+
+Reads the sitemap, opens the most recently changed campaign pages, and keeps
+those that pay per 1,000 views and need no link clicks or signups.
+Exits with an error if the site can't be read, so GitHub marks the run failed.
+"""
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import urllib.robotparser
+from html.parser import HTMLParser
+
+SITE = "https://contentrewards.com"
+AGENT = "clip-agent/0.1 (+https://github.com/yashwanthhd0302/clip-agent)"
+CLOSED = {"paused", "ended", "completed", "closed", "expired", "draft", "archived", "finished"}
+
+# Any of these in the rules means more than plain views is needed: skip.
+LINK_RULES = [
+    r"link in (?:your |the )?(?:bio|description|caption|comments?)",
+    r"(?:pinned?|first) comment[^.]{0,40}\blink\b",
+    r"(?:include|add|put|place|use) (?:your |the |a |this )?(?:tracking |unique |custom )?(?:link|url)\b",
+    r"\b(?:affiliate|referral|tracking) (?:link|code)",
+    r"\bper (?:click|sign-?up|install|lead|sale|conversion)\b",
+    r"\bcost per (?:click|action|install)\b",
+]
+# These don't rule a campaign out, but a person should see them.
+WARNINGS = {
+    "audience country rule": r"tier[ -]?(?:1|one)\b|\d+\s*% [^.]{0,60}(?:audience|viewers|views)[^.]{0,40}(?:US|USA|UK|United States)\b",
+    "needs demographics proof": r"demo(?:graphics?)? (?:verification|proof|screenshot)|proof of demographics|analytics screenshot",
+    "minimum engagement": r"\d(?:\.\d+)?\s*% engagement|engagement rate",
+    "needs approval to join": r"\bapply to join\b|application required|requires? (?:an )?application",
+}
+
+
+class Text(HTMLParser):
+    """Collect visible text and meta descriptions."""
+
+    def __init__(self):
+        super().__init__()
+        self.skip, self.in_title = 0, False
+        self.title, self.meta, self.parts = "", "", []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("script", "style", "noscript"):
+            self.skip += 1
+        elif tag == "title":
+            self.in_title = True
+        elif tag == "meta" and attrs.get("name") == "description":
+            self.meta = attrs.get("content") or ""
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript"):
+            self.skip = max(0, self.skip - 1)
+        elif tag == "title":
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.in_title:
+            self.title += data
+        elif data.strip():
+            self.parts.append(data.strip())
+
+
+def money(text):
+    return float(text.replace(",", ""))
+
+
+def clean(text):
+    # Drop the invisible direction marks the site puts around amounts.
+    return re.sub(r"\s+", " ", re.sub(r"[\u200e\u200f\u2066-\u2069]", " ", text)).strip()
+
+
+def parse(page, url):
+    """Return campaign details, or None if this doesn't look like a campaign page."""
+    p = Text()
+    p.feed(page)
+    body, meta = clean(" ".join(p.parts)), clean(p.meta)
+    status = re.search(r"Status: ([A-Za-z ]+?)\.", body)
+    platforms = re.search(r"Platforms: ([^.]+)\.", body)
+    if not status:
+        return None
+    rate = re.search(r"\$([\d,]+(?:\.\d+)?) per 1,000 views", meta + " " + body)
+    left = re.search(r"\$([\d,]+(?:\.\d+)?)\s*remaining", body)
+    return {
+        "title": clean(p.title),
+        "url": url,
+        "status": status.group(1),
+        "platforms": [x.strip() for x in platforms.group(1).split(",")] if platforms else [],
+        "rate_per_1k": money(rate.group(1)) if rate else None,
+        "budget_left": money(left.group(1)) if left else None,
+        "warnings": [n for n, rx in WARNINGS.items() if re.search(rx, body, re.I)],
+        "link_rule": next((m.group(0) for rx in LINK_RULES if (m := re.search(rx, body, re.I))), None),
+        "text": body,
+    }
+
+
+def reject_reason(c, cfg):
+    """Why this campaign doesn't fit, or None if it does."""
+    if c["status"].lower() in CLOSED:
+        return "not open"
+    if c["rate_per_1k"] is None:
+        return "not pay-per-view"
+    if cfg["platform"].lower() not in [x.lower() for x in c["platforms"]]:
+        return "wrong platform"
+    if c["rate_per_1k"] < cfg["min_rate_per_1k_usd"]:
+        return "rate too low"
+    if c["budget_left"] is None:
+        return "budget unknown"
+    if c["budget_left"] < cfg["min_budget_left_usd"]:
+        return "budget nearly gone"
+    if c["link_rule"]:
+        return "needs a link, clicks or signups"
+    return None
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def campaign_urls(sitemap):
+    found = []
+    for block in re.findall(r"<url>(.*?)</url>", sitemap, re.S):
+        loc = re.search(r"<loc>\s*(.*?)\s*</loc>", block, re.S)
+        mod = re.search(r"<lastmod>\s*(.*?)\s*</lastmod>", block, re.S)
+        if loc and re.fullmatch(re.escape(SITE) + r"/c/campaigns/[0-9a-f-]{36}", html.unescape(loc.group(1))):
+            found.append((mod.group(1) if mod else "", html.unescape(loc.group(1))))
+    return [u for _, u in sorted(found, reverse=True)]
+
+
+def cell(text):
+    return re.sub(r"[\[\]<>`]", "", text).replace("|", "/")
+
+
+def report(kept, reasons, checked, unread):
+    lines = [f"# {len(kept)} matching campaigns", "",
+             f"Checked {checked} campaign pages; {unread} could not be read.", ""]
+    if kept:
+        lines += ["| Campaign | Per 1K views | Budget left | Watch out for |", "|---|---|---|---|"]
+        lines += [f"| [{cell(c['title'])}]({c['url']}) | ${c['rate_per_1k']:.2f} | ${c['budget_left']:,.0f} "
+                  f"| {', '.join(c['warnings']) or '-'} |" for c in kept]
+    lines += ["", "Skipped:"] + [f"- {k}: {v}" for k, v in sorted(reasons.items(), key=lambda x: -x[1])]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    with open("config.json") as f:
+        cfg = json.load(f)
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(fetch(SITE + "/robots.txt").splitlines())
+    urls = [u for u in campaign_urls(fetch(SITE + "/sitemap.xml")) if robots.can_fetch(AGENT, u)]
+    if not urls:
+        sys.exit("No readable campaign pages in the sitemap: the site has changed or disallows this.")
+    urls = urls[:cfg["max_pages_per_run"]]
+    kept, reasons, unread = [], {}, 0
+    for url in urls:
+        time.sleep(cfg["delay_seconds"])
+        try:
+            c = parse(fetch(url), url)
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                sys.exit(f"The site refused the request (HTTP {e.code}). Stopping.")
+            c = None
+        except OSError:
+            c = None
+        if c is None:
+            unread += 1
+            continue
+        why = reject_reason(c, cfg)
+        if why:
+            reasons[why] = reasons.get(why, 0) + 1
+        else:
+            kept.append(c)
+    kept.sort(key=lambda c: (len(c["warnings"]), -c["rate_per_1k"]))
+    with open("campaigns.json", "w") as f:
+        json.dump(kept, f, indent=2)
+    out = report(kept, reasons, len(urls), unread)
+    print(out)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(out)
+    if unread * 2 > len(urls):
+        sys.exit("Most pages could not be read: the page layout has probably changed.")
+
+
+if __name__ == "__main__":
+    main()
