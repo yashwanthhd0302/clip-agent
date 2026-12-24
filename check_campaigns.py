@@ -168,6 +168,7 @@ def main():
         print("Sitemap start:", sitemap[:1500])
         print("robots.txt start:", robots_txt[:1500])
         sys.exit("No readable campaign pages in the sitemap: the site has changed or disallows this.")
+    print("Campaigns listed:", len(urls))
     urls = urls[:cfg["max_pages_per_run"]]
     kept, reasons, statuses, unread = [], {}, {}, 0
     for url in urls:
@@ -188,6 +189,9 @@ def main():
             continue
         statuses[c["status"]] = statuses.get(c["status"], 0) + 1
         why = reject_reason(c, cfg)
+        if why == "budget unknown" and reasons.get(why, 0) in (0, 20, 60, 120):  # TEMP
+            t = c["text"]; i = t.lower().find("budget")
+            print("DEBUG", url, "|", t[:500], "| BUDGET:", [t[max(0, m.start()-80):m.start()+160] for m in re.finditer("budget", t, re.I)][:4])
         if why:
             reasons[why] = reasons.get(why, 0) + 1
         else:
