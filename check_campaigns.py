@@ -155,10 +155,15 @@ def report(kept, reasons, checked, unread):
 def main():
     with open("config.json") as f:
         cfg = json.load(f)
+    robots_txt, sitemap = fetch(SITE + "/robots.txt"), fetch(SITE + "/sitemap.xml")
     robots = urllib.robotparser.RobotFileParser()
-    robots.parse(fetch(SITE + "/robots.txt").splitlines())
-    urls = [u for u in campaign_urls(fetch(SITE + "/sitemap.xml")) if robots.can_fetch(AGENT, u)]
+    robots.parse(robots_txt.splitlines())
+    listed = campaign_urls(sitemap)
+    urls = [u for u in listed if robots.can_fetch(AGENT, u)]
     if not urls:
+        print(f"Sitemap: {len(sitemap)} characters, {sitemap.count('<loc>')} links, {len(listed)} campaigns")
+        print("Sitemap start:", sitemap[:1500])
+        print("robots.txt start:", robots_txt[:1500])
         sys.exit("No readable campaign pages in the sitemap: the site has changed or disallows this.")
     urls = urls[:cfg["max_pages_per_run"]]
     kept, reasons, unread = [], {}, 0
