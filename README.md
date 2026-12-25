@@ -61,6 +61,8 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
 - **Automatic publishing**, chosen by the owner after checking the first real clips. The bot leaves a clip private if a link couldn't be opened, the campaign has requirements hidden until you join and none were pasted, the rules were too long to read, or there were no rules. Set `auto_schedule` to `false` to turn it off.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
+- **Campaign libraries:** Drive folders are read with all their subfolders. A document only counts for videos in its own folder or below it, so one person's rules never land on another's clip. Transcripts are not rules.
+- **Watermarks:** when the rules mention one, the campaign's image (a file named watermark or logo) or text is put at the top right of the picture. If it is required and missing, the clip stays private.
 - **No downloading from YouTube:** it is against YouTube's terms. Footage comes from the campaign's own links.
 - **Groq limits:** calls are spaced to stay under 10 requests and 8,000 tokens a minute, and clips are made one at a time. The daily limit is 100 requests.
 - **Privacy:** links and rules sent on Telegram are never printed in the public logs or committed.
