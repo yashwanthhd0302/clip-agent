@@ -655,7 +655,10 @@ def main():
         except sources.Unreadable as e:
             trouble.append(f"I couldn't use {f['name']}: {e}")
         except OSError:
-            trouble.append(f"I couldn't use {f['name']}: it is too big or the download broke")
+            trouble.append(f"I couldn't use {f['name']}: the download broke")
+        except (ValueError, KeyError, RuntimeError) as e:  # one odd file shouldn't stop the others
+            print(f"{type(e).__name__}: {e}")
+            trouble.append(f"I couldn't use {f['name']}: something in it confused me")
     if not made:
         sys.exit("None of the videos worked. " + " ".join(trouble))
 

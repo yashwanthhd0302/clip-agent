@@ -72,6 +72,10 @@ class Clip(unittest.TestCase):
             got = [p[2]["idea"] for p in mc.choose(cfg, "v", mc.NO_RULES, "", 15, 58, 3, True)]
         self.assertEqual(got, ["a", "c"])
 
+    def test_refusals_are_explained(self):
+        self.assertIn("24 hours", src.why_refused("<p>Too many users have viewed or downloaded this file recently.</p>"))
+        self.assertIn("private", src.why_refused("<p>You need access</p>"))
+
     def test_merge_rules_keeps_strictest(self):
         m = mc.merge_rules([{**mc.NO_RULES, "max_seconds": 60, "forbidden_phrases": ["free"], "brand": "X"},
                             {**mc.NO_RULES, "max_seconds": 30, "min_seconds": 10, "clip_only": False, "forbidden_phrases": ["Free", "win"]}])
