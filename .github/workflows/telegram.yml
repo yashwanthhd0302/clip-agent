@@ -24,7 +24,7 @@ jobs:
       - if: steps.fetch.outputs.jobs != '0'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
-          pip install -q faster-whisper==1.2.1 gdown==5.2.0
+          pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp
       - if: steps.fetch.outputs.jobs != '0'
         run: python bot.py work
         env:
