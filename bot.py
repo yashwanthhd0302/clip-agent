@@ -128,6 +128,7 @@ def work():
         env |= {"VIDEO_URL": job["video"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"]}
         p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
         reply = {}
+        print('TEMPOUT', p.stdout[-3500:], p.stderr[-800:])
         clip, report = Path("out/clip.mp4"), Path("out/report.md")
         if clip.exists() and report.exists():
             if clip.stat().st_size < 49_000_000:
