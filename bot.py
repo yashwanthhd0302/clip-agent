@@ -89,7 +89,7 @@ def card(c):
              f"Views before you get paid: {cc.views_to_get_paid(c):,}",
              f"Budget left: ${c['budget_left']:,.0f}", f"Creators already in: {crowd}"]
     if c["viewers"] == "US or UK":
-        lines.append("Wants viewers mainly in the US, UK or similar")
+        lines.append("May want viewers mainly in the US, UK or similar: check its rules")
     if c["warnings"]:
         lines.append("Watch out: " + "; ".join(c["warnings"]))
     return "\n".join(lines + ["", c["url"]])
