@@ -33,7 +33,7 @@ LINK = re.compile(r"https://\S+")
 YOUTUBE = re.compile(r"https://(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)/")
 QUEUE, PROGRESS, JOBS = Path("queue.json"), Path("progress.json"), Path("jobs.json")
 HELP = ("Join it, then send me every link the campaign gives you, all in one message. I'll work out which are rules and "
-        "which are footage. If the video is on YouTube too, add that link.\n\nNot interested? Send: skip")
+        "which are footage. If the video is on YouTube too, add that link.\n\nNot interested? Send: Skip")
 
 
 def call(method, file=None, **data):
@@ -68,7 +68,7 @@ def finish(state, url):
     """This campaign is dealt with, so the next one can be sent."""
     state["done"] = [u for u in state["done"] if u != url][-2000:] + [url]
     if state["current"] == url:
-        state["current"] = ""
+        state["current"], state["link_messages"] = "", []
 
 
 def save(state):
@@ -177,6 +177,17 @@ def read_request(message, current=""):
             "rules": LINK.sub("", text.replace(peak.group(0), "") if peak else text).strip()}
 
 
+def links_again(state):
+    """The messages with links for the current campaign. Only their numbers are saved, because progress.json is
+    public. Forwarding one to the same chat is the only way a bot can read an old message; the copy is removed."""
+    found = []
+    for number in state.get("link_messages", []):
+        m = call("forwardMessage", chat_id=me(), from_chat_id=me(), message_id=number, disable_notification=True)
+        call("deleteMessage", chat_id=me(), message_id=m["message_id"])
+        found.append({**m, "message_id": number, "reply_to_message": {}})
+    return found
+
+
 def join_jobs(jobs):
     """Links sent in several messages for the same campaign become one job."""
     joined = {}
@@ -200,11 +211,19 @@ def fetch():
             continue  # strangers get no answer
         text = m.get("text", "").strip()
         job = read_request(m, state["current"])
-        if job == "which":
+        if not job and re.match(r"/?retry\b", text, re.I):
+            old = [read_request(x, state["current"]) for x in links_again(state)] if state["current"] else []
+            jobs += [j for j in old if isinstance(j, dict)]
+            if not old:
+                say("I don't have your links for this campaign. Please send them again, all in one message.")
+        elif job == "which":
             say("Which campaign is this for? Please send it again as a reply to that campaign's message.",
                 reply_parameters={"message_id": m["message_id"]})
         elif job:
             jobs.append(job)
+            if job["campaign"] == state["current"]:
+                source = m["reply_to_message"]["message_id"] if re.match(r"/?retry\b", text, re.I) else m["message_id"]
+                state["link_messages"] = (state.get("link_messages", []) + [source])[-5:]
         elif re.match(r"/?(?:skip|next)\b", text, re.I) and len(text) < 40 and state["current"]:
             finish(state, state["current"])
         elif text and text.lower() != "/start":
@@ -219,7 +238,7 @@ def fetch():
     for j in jobs:
         say("Got it. I'm making up to 3 clips now. A long video can take an hour or more.", reply_parameters={"message_id": j["message"]})
     if confused and not jobs:
-        say("I can't chat, I only understand links and skip. " + HELP)
+        say("I can't chat, I only understand links, Retry and Skip. " + HELP)
     JOBS.write_text(json.dumps(jobs))
     print(f"{len(jobs)} clips requested")
     if os.environ.get("GITHUB_OUTPUT"):
@@ -276,8 +295,7 @@ def work():
         if not clips:
             failed += 1
             last = [x for x in p.stderr.strip().splitlines() if x.strip()][-1:] or ["unknown reason"]
-            say("I couldn't make a clip: " + last[0] + "\n\nTo try again, reply to your message with the links and write: retry. "
-                "Or send: skip", **reply)
+            say("I couldn't make a clip: " + last[0] + "\n\nTo try again, send: Retry\nTo move on, send: Skip", **reply)
             print("Failed:", LINK.sub("", last[0])[:45])  # the log is public, so only the start
             continue
         state = progress()

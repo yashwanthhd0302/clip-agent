@@ -12,7 +12,7 @@ Finds paid clipping campaigns on [Content Rewards](https://contentrewards.com), 
 4. The bot makes up to three clips from different moments, uploads them to YouTube as **private**, and sends the links with a good posting time for each.
 5. Check each clip and the "Check yourself" points, schedule it in YouTube Studio, and submit its YouTube link on the campaign page once it is public.
 
-If a clip fails, reply to your own message with the links and write `retry`. Send `skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
+If a clip fails, send `Retry`. Send `Skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
 
 ## How it works
 

@@ -109,6 +109,20 @@ class Queue(unittest.TestCase):
         bot.send_next()
         self.assertEqual(sum("all the good campaigns" in t for t in self.sent), 1)
 
+    def test_plain_retry(self):
+        self.fill()
+        bot.send_next()
+        self.message(DRIVE)
+        self.assertEqual(bot.progress()["link_messages"], [0])
+        old = {"message_id": 50, "chat": {"id": 42}, "text": DRIVE}
+        again = [{"update_id": 9, "message": {"message_id": 7, "chat": {"id": 42}, "text": "Retry"}}]
+        with mock.patch.object(bot, "call", lambda m, **k: old if m == "forwardMessage" else again):
+            bot.fetch()
+        with open("jobs.json") as f:
+            self.assertEqual([(j["campaign"], j["links"]) for j in json.load(f)], [("u3", [DRIVE])])
+        self.message("skip")
+        self.assertEqual(bot.progress()["link_messages"], [])
+
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
         cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"]}, {}
