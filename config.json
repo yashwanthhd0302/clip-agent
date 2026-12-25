@@ -44,5 +44,7 @@
     "08:00",
     "13:00",
     "19:00"
-  ]
+  ],
+  "auto_schedule": true,
+  "hours_to_check": 3
 }

@@ -684,6 +684,11 @@ def main():
     extra = "\n\n".join([os.environ.get("EXTRA_RULES", "").strip()] + [d["text"] for d in documents]).strip()
     status("Reading the campaign's rules")
     rules = read_rules(cfg, campaign, extra)
+    hold = list(trouble)  # reasons not to publish without a person: some rules may be unread
+    if any("only read the first part" in x for x in rules["needs_human"]):
+        hold.append("The rules were too long to read completely")
+    if not (campaign or extra):
+        hold.append("There were no rules to check against")
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
     if not rules["clip_only"]:
         sys.exit("I skipped this one, because the campaign wants more than a clip: " + rules["why_not"])
@@ -714,7 +719,7 @@ def main():
                 good, silent = good + (not issues), silent or not source["audio"]
                 result = {"title": pick["title"][:100], "description": description, "hook": pick["hook"],
                           "score": pick["score"], "source": f["name"], "source_start": round(offset + start, 2),
-                          "source_end": round(offset + end, 2), "campaign": page, "problems": issues, "paid": bool(disclosure)}
+                          "source_end": round(offset + end, 2), "campaign": page, "problems": issues, "paid": bool(disclosure), "hold": hold}
                 (folder / "details.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
                 text = (f"# Clip {made}{'' if not issues else ' has problems'}\n\n**Title:** {cc.cell(result['title'])}\n\n"
                         f"**Hook:** {cc.cell(pick['hook'])}\n\n**From:** {cc.cell(f['name'])}, {offset + start:.0f}s to {offset + end:.0f}s, "

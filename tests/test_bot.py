@@ -157,10 +157,37 @@ class Queue(unittest.TestCase):
 
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
-        cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"]}, {}
+        cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"], "hours_to_check": 3}, {}
         now = datetime(2026, 12, 25, 6, 0, tzinfo=timezone.utc)
         got = [bot.next_slot(state, cfg, now).strftime("%d %H") for _ in range(4)]
         self.assertEqual(got, ["25 08", "25 13", "25 19", "26 08"])
+
+    def test_schedules_and_reminds(self):
+        from datetime import datetime, timedelta, timezone
+        from pathlib import Path
+        cfg = {"post_times_us_eastern": ["08:00"], "hours_to_check": 3, "auto_schedule": True, "owner_timezone": "Asia/Kolkata"}
+        os.makedirs("out/1")
+        asked = []
+        upload = lambda video, facts, at: asked.append(at) or ("vid", at is not None)
+        with mock.patch.dict(os.environ, {"YOUTUBE_REFRESH_TOKEN": "x"}), mock.patch.object(bot.youtube, "upload", upload):
+            state = bot.progress()
+            self.write("out/1/details.json", {"problems": [], "hold": []})
+            self.assertIn("goes public by itself", bot.put_on_youtube(Path("out/1"), state, cfg, "u3"))
+            self.assertGreater(asked[0], datetime.now(timezone.utc) + timedelta(hours=3))
+            self.write("out/1/details.json", {"problems": [], "hold": ["I couldn't open the rules"]})
+            self.assertIn("NOT go public", bot.put_on_youtube(Path("out/1"), state, cfg, "u3"))
+            self.assertIsNone(asked[1])
+        self.assertEqual(len(state["scheduled"]), 1)
+        bot.save(state)
+        with mock.patch.object(bot.youtube, "is_public", lambda k: True):
+            bot.tell_published()
+            self.assertEqual(self.sent, [])  # not yet
+            state["scheduled"][0]["at"] = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+            bot.save(state)
+            bot.tell_published()
+            bot.tell_published()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("shorts/vid", self.sent[0])
 
     def test_closed_campaign_moves_on(self):
         self.fill()

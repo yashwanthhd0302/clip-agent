@@ -1,9 +1,11 @@
-"""Upload a finished clip to the owner's YouTube channel. Always private unless told otherwise."""
+"""Upload a finished clip to the owner's YouTube channel, always as private.
+With a time, YouTube itself makes it public then."""
 import json
 import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import timezone
 from pathlib import Path
 
 UPLOAD = ("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&notifySubscribers=false"
@@ -39,20 +41,33 @@ def access_token():
     return json.loads(send(urllib.request.Request("https://oauth2.googleapis.com/token", body), 30)[1])["access_token"]
 
 
-def details(clip, privacy):
+def details(clip, publish_at=None):
     clean = lambda t: t.replace("<", "").replace(">", "").strip()  # YouTube refuses these two characters
     return {"snippet": {"title": clean(clip["title"])[:100], "categoryId": "24",
                         "description": clean(clip["description"]).encode()[:4900].decode("utf-8", "ignore")},
-            "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False},
+            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False,
+                       **({"publishAt": publish_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} if publish_at else {})},
             "paidProductPlacementDetails": {"hasPaidProductPlacement": bool(clip["paid"])}}
 
 
-def upload(video, clip, privacy="private"):
-    """Returns the new video's id and the privacy YouTube actually gave it."""
+def is_public(key):
+    """Whether a stranger can see the video. None if YouTube couldn't be asked."""
+    link = urllib.parse.quote(f"https://www.youtube.com/watch?v={key}", safe="")
+    try:
+        with urllib.request.urlopen(f"https://www.youtube.com/oembed?url={link}&format=json", timeout=30):
+            return True
+    except urllib.error.HTTPError as e:
+        return False if e.code in (400, 401, 403, 404) else None
+    except urllib.error.URLError:
+        return None
+
+
+def upload(video, clip, publish_at=None):
+    """Returns the new video's id, and whether YouTube accepted the publishing time."""
     data = Path(video).read_bytes()
     head = {"Authorization": "Bearer " + access_token()}
-    where = send(urllib.request.Request(UPLOAD, json.dumps(details(clip, privacy)).encode(), {
+    where = send(urllib.request.Request(UPLOAD, json.dumps(details(clip, publish_at)).encode(), {
         **head, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/mp4",
         "X-Upload-Content-Length": str(len(data))}), 60)[0]["Location"]
     reply = json.loads(send(urllib.request.Request(where, data, {**head, "Content-Type": "video/mp4"}, method="PUT"))[1])
-    return reply["id"], reply["status"]["privacyStatus"]
+    return reply["id"], bool(reply.get("status", {}).get("publishAt"))
