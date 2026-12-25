@@ -11,8 +11,6 @@ on:
       extra_rules:
         description: Rules you could only see after joining
         required: false
-  push:
-    branches: [clipping]
 permissions:
   contents: read
 jobs:
@@ -30,15 +28,9 @@ jobs:
       - run: python make_clip.py
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          VIDEO_URL: ${{ inputs.video_url || 'https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_01.mp4' }}
+          VIDEO_URL: ${{ inputs.video_url }}
           CAMPAIGN_URL: ${{ inputs.campaign_url }}
           EXTRA_RULES: ${{ inputs.extra_rules }}
-      - name: TEMP preview
-        if: github.event_name == 'push'
-        run: |
-          cat out/captions.ass | tail -n +20 | head -30
-          ffmpeg -loglevel error -y -i out/clip.mp4 -vf "fps=1/5,scale=300:-1,tile=5x1" -frames:v 1 -q:v 6 p.jpg
-          echo "IMG $(base64 -w0 p.jpg)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
