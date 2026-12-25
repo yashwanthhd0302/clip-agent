@@ -94,7 +94,7 @@ class Queue(unittest.TestCase):
         self.assertEqual([(j["campaign"], j["links"]) for j in jobs], [("u3", [DRIVE + "1", DRIVE + "2"])])
         bot.send_next()
         self.assertEqual(bot.progress()["current"], "u3")  # not finished until the clip is made
-        self.message("Skip")
+        self.message("Skip this one")
         bot.send_next()
         self.assertEqual(bot.progress()["current"], "u0")
         self.message("skip")

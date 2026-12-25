@@ -200,7 +200,7 @@ def fetch():
                 reply_parameters={"message_id": m["message_id"]})
         elif job:
             jobs.append(job)
-        elif text.lower().strip("/.! ") in ("skip", "next") and state["current"]:
+        elif re.match(r"/?(?:skip|next)\b", text, re.I) and len(text) < 40 and state["current"]:
             finish(state, state["current"])
         elif text and text.lower() != "/start":
             confused = True
