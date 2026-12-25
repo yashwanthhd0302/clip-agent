@@ -1,0 +1,47 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import make_clip as mc
+
+R = {"clip_only": True, "why_not": "", "required_in_description": ["#BrandPartner"], "forbidden_phrases": ["free next week", "ad"],
+     "disclosure": "", "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "needs_human": []}
+CFG = {"min_clip_seconds": 15, "max_clip_seconds": 50}
+
+
+class Clip(unittest.TestCase):
+    def test_fit_uses_whole_lines(self):
+        lines = [{"start": i * 6, "end": i * 6 + 5} for i in range(20)]
+        self.assertEqual(mc.fit(lines, 3, 3, 15, 50), (18, 35))
+        a, b = mc.fit(lines, 0, 19, 15, 50)
+        self.assertLessEqual(b - a, 50)
+        self.assertEqual(mc.fit(lines, 19, 19, 15, 50), (102, 119))
+
+    def test_limits(self):
+        self.assertEqual(mc.limits(CFG, R), (15, 50))
+        self.assertEqual(mc.limits(CFG, {**R, "min_seconds": 61}), (61, 81))
+        self.assertEqual(mc.limits(CFG, {**R, "max_seconds": 10}), (5, 10))
+
+    def test_description_and_checks(self):
+        d = mc.describe("Fun moment.", R, "Paid partnership with X")
+        self.assertTrue(d.startswith("Paid partnership") and d.endswith("#BrandPartner"))
+        ok = {"seconds": 30, "width": 1080, "height": 1920, "audio": True}
+        self.assertEqual(mc.problems(ok, R, [d, "a bad day"], 15, 50), [])
+        self.assertEqual(len(mc.problems(ok, R, ["It is FREE next week!"], 15, 50)), 1)
+        self.assertEqual(len(mc.problems({**ok, "seconds": 70}, R, [], 15, 50)), 1)
+
+    def test_subtitles_cannot_be_injected(self):
+        s = mc.subtitles([{"text": "{\\b1}hi", "start": 1, "end": 2}], 0, 5, "a{\\p1}b", "Ad", "")
+        self.assertNotIn("\\p1", s)
+        self.assertNotIn("\\b1", s)
+
+    def test_no_youtube_download(self):
+        import pathlib
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            mc.download("https://www.youtube.com/watch?v=x", pathlib.Path(d))
+
+
+if __name__ == "__main__":
+    unittest.main()
