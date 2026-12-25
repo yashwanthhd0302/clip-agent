@@ -18,6 +18,13 @@ class Clip(unittest.TestCase):
         self.assertLessEqual(b - a, 50)
         self.assertEqual(mc.fit(lines, 19, 19, 15, 50), (102, 119))
 
+    def test_tighten_skips_filler_and_dead_air(self):
+        words = [{"text": t, "start": i, "end": i + 0.5} for i, t in enumerate(["before.", "So,", "um", "nobody", "believed", "it.", "Next"])]
+        start, end = mc.tighten(words, 1, 5.5, 2)
+        self.assertAlmostEqual(start, 2.92)
+        self.assertAlmostEqual(end, 5.62)
+        self.assertAlmostEqual(mc.tighten(words, 1, 5.5, 4)[0], 0.92)  # too short without the filler, so keep it
+
     def test_limits(self):
         self.assertEqual(mc.limits(CFG, R), (15, 50))
         self.assertEqual(mc.limits(CFG, {**R, "min_seconds": 61}), (61, 81))
