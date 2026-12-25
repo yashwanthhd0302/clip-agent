@@ -25,6 +25,14 @@ class Clip(unittest.TestCase):
         self.assertAlmostEqual(end, 5.62)
         self.assertAlmostEqual(mc.tighten(words, 1, 5.5, 4)[0], 0.92)  # too short without the filler, so keep it
 
+    def test_ending_must_be_allowed(self):
+        from unittest import mock
+        lines = [{"start": i * 6, "end": i * 6 + 5, "text": "x"} for i in range(20)]
+        with mock.patch.object(mc, "ask", lambda *a: {"finish": "x", "last_line": 5}):
+            self.assertEqual(mc.pick_ending(CFG, lines, 1, 3, 20, 58), 5)
+        with mock.patch.object(mc, "ask", lambda *a: {"finish": "x", "last_line": 19}):
+            self.assertEqual(mc.pick_ending(CFG, lines, 1, 3, 20, 58), 3)
+
     def test_limits(self):
         self.assertEqual(mc.limits(CFG, R), (15, 50))
         self.assertEqual(mc.limits(CFG, {**R, "min_seconds": 61}), (61, 81))
