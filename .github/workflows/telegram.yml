@@ -13,10 +13,18 @@ jobs:
       - run: |
           df -h / | tail -1
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc; df -h / | tail -1
+          pip install -q gdown==5.2.0 pypdf
           python3 - <<'P'
-          import sources, pathlib
-          for name, key in (("small", "1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ"), ("large", "0B9P1L--7Wd2vNm9zMTJWOGxobkU"), ("missing", "1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")):
-              try:
-                  p = sources.save({"id": key, "name": "x.mp4", "url": ""}, pathlib.Path("source")); print("GOT", name, p.stat().st_size)
-              except sources.Unreadable as e: print("GOT", name, "refused:", e)
+          import sources, pathlib, re, urllib.request, gdown
+          fs = gdown.download_folder(id="15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl", quiet=True, skip_download=True, remaining_ok=True, use_cookies=False)
+          n = 0
+          for x in fs:
+              if n == 6: break
+              if x.path.endswith((".txt", ".pptx", ".png", ".jpg", ".zip")):
+                  n += 1
+                  try: p = sources.save({"id": x.id, "name": x.path, "url": ""}, pathlib.Path("source")); print("GOT", x.path, p.stat().st_size)
+                  except sources.Unreadable as e: print("GOT", x.path, "refused:", e)
+          for key in ("1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ", "0B9P1L--7Wd2vNm9zMTJWOGxobkU"):
+              r = urllib.request.urlopen(urllib.request.Request(f"https://drive.usercontent.google.com/download?id={key}&export=download&confirm=t", headers={"User-Agent": sources.AGENT}))
+              t = r.read(300000).decode("utf-8", "replace"); print("PAGE", r.url[:60], r.headers.get("Content-Type"), re.sub(r"\s+", " ", re.sub(r"(?s)<(script|style).*?</\1>|<[^>]+>", " ", t))[:500])
           P
