@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 962.75,
+   "budget_left": 962.74,
    "creators": 13,
    "warnings": [
     "some rules hidden until you join"
@@ -333,6 +333,16 @@
   "https://contentrewards.com/c/campaigns/c0f042e0-5961-439f-8325-b737482b3380": {
    "fit": 0,
    "why": "eSports competition clips, no interview",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/f8a2c413-1420-4504-a398-95c651ba10be": {
+   "fit": 0,
+   "why": "AI twin demo video",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/5815c657-e891-4e4e-a342-95e7af1f0af3": {
+   "fit": 0,
+   "why": "AI coding clips promotion",
    "viewers": "anywhere"
   }
  }
