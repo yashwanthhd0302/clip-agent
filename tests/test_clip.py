@@ -82,6 +82,13 @@ class Clip(unittest.TestCase):
             got = [(v, o + s) for v, o, _, _, _, s, *_ in mc.clips_from({}, {}, {}, "", 15, 58, 3, True, [])]
         self.assertEqual(got, [("p0", 140), ("p1", 170), ("p2", 940)])
 
+    def test_knows_when_trying_again_is_pointless(self):
+        for trouble, final in ((["it is private"], True), (["its owner turned off downloading"], True), (["no connection"], False),
+                               (["Google says too many people downloaded it today"], False)):
+            with self.assertRaises(SystemExit) as stop:
+                mc.give_up("No.", trouble)
+            self.assertEqual(str(stop.exception).startswith("CAN'T DO"), final)
+
     def test_refusals_are_explained(self):
         self.assertIn("24 hours", src.why_refused("<p>Too many users have viewed or downloaded this file recently.</p>"))
         self.assertIn("private", src.why_refused("<p>You need access</p>"))

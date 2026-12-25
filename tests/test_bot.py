@@ -258,6 +258,31 @@ class Queue(unittest.TestCase):
         self.assertEqual([j["campaign"] for j in self.message()], ["u3"])  # carries on without a word from the owner
         self.assertEqual(self.message(), [])
 
+    def test_moves_on_when_it_cannot_do_a_campaign(self):
+        self.fill()
+        bot.send_next()
+        self.assertEqual(self.message("Source clip: https://www.instagram.com/reel/abc and https://youtu.be/x", "Go"), [])
+        self.assertIn("Instagram and YouTube", self.sent[-1])
+        bot.send_next()
+        self.assertEqual(bot.progress()["current"], "u0")
+        self.write("config.json", {"owner_timezone": "Asia/Kolkata"})
+        self.message(DRIVE, "Go")
+        with mock.patch.object(bot, "run_with_status", lambda e, s: "The AI had a problem"):
+            bot.work()
+        self.assertEqual(bot.progress()["current"], "u0")  # a passing problem: stay
+        with mock.patch.object(bot, "run_with_status", lambda e, s: "CAN'T DO: it is private"):
+            bot.work()
+        self.assertIn("I can't do this campaign: it is private", self.sent[-1])
+        bot.send_next()
+        self.assertEqual(bot.progress()["current"], "u4")
+
+    def test_forgotten_link_is_not_a_reason_to_move_on(self):
+        self.fill()
+        bot.send_next()
+        self.message("Brief: clips must feel honest and hopeful.", "Go")
+        self.assertEqual(bot.progress()["current"], "u3")
+        self.assertIn("no footage link", self.sent[-1])
+
     def test_closed_campaign_moves_on(self):
         self.fill()
         bot.send_next()

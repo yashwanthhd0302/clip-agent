@@ -694,6 +694,15 @@ def transcript_parts(cfg, f, rules, brief, low, high):
         return []
 
 
+PASSING = re.compile(r"no connection|error 5\d\d|broke off|download broke|confused me|could not process|too many people|too big|only room for", re.I)
+
+
+def give_up(reason, trouble):
+    """Stop. "CAN'T DO" tells bot.py that trying again won't help, so it moves on to the next campaign."""
+    text = " ".join([reason, *trouble]).replace("\n", " ")
+    sys.exit(text if PASSING.search(text) else "CAN'T DO: " + text)
+
+
 def open_all(links, message):
     items, trouble = [], []
     for number, url in enumerate(links):
@@ -718,13 +727,12 @@ def investigate(cfg, links, message, campaign):
             raise
         print("The agent gave up:", type(e).__name__, str(e)[:200])
         if not any(i["video"] for i in items):
-            sys.exit("I found no video to cut, and I couldn't work out where it is. " + " ".join(trouble))
+            sys.exit("The AI had a problem before it found the footage. " + " ".join(trouble))
         footage, examples = sort_links(cfg, items, message)  # with everything the agent found so far
         return {"items": items, "footage": footage, "examples": examples, "trouble": trouble}
     if not plan["footage"]:
         names = ", ".join(i["name"] for i in items if i["name"])[:300]
-        sys.exit("I found no video to cut. " + (plan["blocker"] + " " if plan["blocker"] else "") + (f"I saw: {names}. " if names else "")
-                 + " ".join(trouble))
+        give_up("I found no video I can download. " + (plan["blocker"] + " " if plan["blocker"] else "") + (f"I saw: {names}." if names else ""), trouble)
     return {"items": items, "trouble": trouble, **plan}
 
 
@@ -808,10 +816,10 @@ def main():
             sys.exit("CAMPAIGN_URL must be a contentrewards.com campaign page.")
         campaign = cc.parse(cc.fetch(page), page) or sys.exit("Couldn't read that campaign page.")
         if campaign["status"].lower() in cc.CLOSED:
-            sys.exit("That campaign is closed.")
+            sys.exit("CAN'T DO: the campaign has closed.")
     links = os.environ["VIDEO_URL"].split()
     if any(re.match(r"https?://(?:[\w-]+\.)?(?:youtube\.com|youtu\.be)/", u) for u in links):
-        sys.exit("YouTube doesn't allow downloads. Use the campaign's own file or Google Drive link.")
+        sys.exit("CAN'T DO: the video is only on YouTube, and YouTube doesn't allow downloads.")
     status("Opening your links")
     found = investigate(cfg, links, os.environ.get("MESSAGE", ""), campaign)
     items, footage, examples, trouble = (found[k] for k in ("items", "footage", "examples", "trouble"))
@@ -869,7 +877,7 @@ def main():
             print(f"{type(e).__name__}: {e}")
             trouble.append(f"I couldn't use {f['name']}: something in it confused me")
     if not made:
-        sys.exit("None of the videos worked. " + " ".join(trouble))
+        give_up("I can't use any of the videos.", trouble)
 
     checks = list(dict.fromkeys(x for p in plans for x in p["rules"]["needs_human"] + p["hold"])) + [t for t in trouble if t not in opening]
     documents = [i for n, i in enumerate(sum((p["papers"] for p in plans), [])) if i not in sum((p["papers"] for p in plans), [])[:n]]

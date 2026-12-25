@@ -183,6 +183,11 @@ def send_next():
     save(state)
 
 
+ONLY_WATCH = re.compile(r"https?://(?:[\w-]+\.)?(youtube|youtu|instagram|tiktok|facebook|twitter|x)\.(?:com|be)/", re.I)
+SITE_NAMES = {"youtu": "YouTube", "youtube": "YouTube", "tiktok": "TikTok", "twitter": "X"}
+CHANGED_MIND = "I'm moving on to the next one.\n\nIf you get a file or Google Drive link for it later, send it as a reply to that campaign's message."
+
+
 def command_in(text):
     """The command in a message, or "". Only very short messages count: rules can start with "Stop" or "Next" too."""
     found = COMMAND.match(text.strip()) if len(text.split()) <= 3 else None
@@ -310,6 +315,14 @@ def fetch():
             jobs += again(entry, entry["url"])
     save(state)
     jobs = join_jobs(jobs)
+    for j in [j for j in jobs if not j["links"] and j["campaign"] == state["current"]]:
+        sites = sorted({SITE_NAMES.get(m.group(1).lower(), m.group(1).capitalize()) for m in ONLY_WATCH.finditer(j["text"])})
+        if sites:  # there are links, but none leads to a file
+            say(f"I can't do this campaign: it only gives links to {' and '.join(sites)}, and I'm not allowed to download from there. "
+                + CHANGED_MIND)
+            finish(state, j["campaign"])
+            save(state)
+            jobs.remove(j)
     if any(not j["links"] for j in jobs):
         say("I have your text, but no footage link yet. Send the Google Drive or file link, then: Go")
     jobs = [j for j in jobs if j["links"]]
@@ -438,7 +451,7 @@ def run_with_status(env, state):
 
 
 REASONS = ("too many people", "is private", "turned off downloading", "wouldn't let me", "too big", "only room for", "broke",
-           "no video behind", "wants more than a clip", "campaign is closed", "Groq", "could not process", "confused")
+           "no video I can download", "wants more than a clip", "campaign is closed", "Groq", "could not process", "confused")
 
 
 def work():
@@ -478,6 +491,13 @@ def work():
                 quietly(say, "Too many people downloaded that footage today, so Google has paused it. I'll try this campaign again by "
                         "myself in about a day. Until then, here is the next one.", **reply)
                 print("Set aside for a day")
+                continue
+            if error.startswith("CAN'T DO: "):
+                quietly(say, "I can't do this campaign: " + error[10:] + "\n\n" + CHANGED_MIND, **reply)
+                finish(state, job["campaign"])
+                state["parked"] = [x for x in state.get("parked", []) if x["url"] != job["campaign"]]
+                save(state)
+                print("Not possible, moving on:", [r for r in REASONS if r in error])
                 continue
             quietly(say, "I couldn't make a clip: " + error + "\n\nTo try again, send: Go\nTo move on, send: Skip", **reply)
             print("Failed:", [r for r in REASONS if r in error])  # the log is public, so no names or rules
