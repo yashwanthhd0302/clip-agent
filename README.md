@@ -2,7 +2,7 @@
 
 Step 1: finds open Content Rewards campaigns that pay per 1,000 views on YouTube and need no link clicks or signups.
 
-- Runs every 6 hours in GitHub Actions. Open the latest "Check campaigns" run to see the matches.
+- Runs every 6 hours in GitHub Actions. The matches are saved in `CAMPAIGNS.md` after every run.
 - Change the minimum rate, minimum budget or platform in `config.json`.
 - A red run means the site changed or refused access, so the reader needs fixing.
 
@@ -19,7 +19,7 @@ Nothing is posted to YouTube by this step. Needs the `GROQ_API_KEY` secret.
 ## Step 3: Telegram
 
 - After each check, the bot sends up to 5 new campaigns, best first.
-- Join one on the site, then reply to its message with the footage link. Put any rules you saw after joining under the link.
+- Join one on the site, then reply to its message with every link the campaign gives you. The AI sorts them into rules, footage and examples, and its report says how it sorted them.
 - The bot looks for replies about every 10 minutes (GitHub can be late), makes the clip and sends it back.
 
 Needs the `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` secrets. Links you send on Telegram are not printed in the public logs.

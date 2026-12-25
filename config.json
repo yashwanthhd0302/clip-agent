@@ -31,7 +31,9 @@
     "max_clip_seconds": 58,
     "max_ai_windows": 6,
     "groq_requests_per_minute": 8,
-    "groq_tokens_per_minute": 7500
+    "groq_tokens_per_minute": 7500,
+    "vision_model": "qwen/qwen3.8-27b",
+    "visual_clip_seconds": 20
   },
   "shortlist_size": 5
 }

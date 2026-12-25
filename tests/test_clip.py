@@ -4,6 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import make_clip as mc
+import sources as src
 
 R = {"clip_only": True, "why_not": "", "required_in_description": ["#BrandPartner"], "forbidden_phrases": ["free next week", "ad"],
      "disclosure": "", "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "needs_human": []}
@@ -57,11 +58,23 @@ class Clip(unittest.TestCase):
         self.assertNotIn("\\p1", s)
         self.assertNotIn("\\b1", s)
 
-    def test_no_youtube_download(self):
-        import pathlib
-        import tempfile
-        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
-            mc.download("https://www.youtube.com/watch?v=x", pathlib.Path(d))
+    def test_merge_rules_keeps_strictest(self):
+        m = mc.merge_rules([{**mc.NO_RULES, "max_seconds": 60, "forbidden_phrases": ["free"], "brand": "X"},
+                            {**mc.NO_RULES, "max_seconds": 30, "min_seconds": 10, "clip_only": False, "forbidden_phrases": ["Free", "win"]}])
+        self.assertEqual((m["max_seconds"], m["min_seconds"], m["clip_only"], m["forbidden_phrases"], m["brand"]), (30, 10, False, ["free", "win"], "X"))
+        self.assertEqual(mc.NO_RULES["forbidden_phrases"], [])
+
+    def test_pieces_lose_nothing(self):
+        text = "line one\n" * 3000 + "x" * 20000
+        parts = mc.pieces(text)
+        self.assertEqual("".join(parts), text)
+        self.assertTrue(all(len(p.encode()) <= 9000 for p in parts))
+
+    def test_sorting_is_checked(self):
+        items = [src.item("rules", "guidelines", text="Do this"), src.item("a.mp4", "all"), src.item("ex.mp4", "examples"), src.item("logo.png", "all")]
+        rules, footage, examples = src.sort_items(items, {"footage": [0, 3, 1, 99], "examples": [2], "unrelated": []})
+        self.assertEqual([i["name"] for i in rules + footage + examples], ["rules", "a.mp4", "ex.mp4"])
+        self.assertEqual([i["name"] for i in src.sort_items(items, {"footage": [], "examples": [2], "unrelated": [0]})[1]], ["a.mp4"])
 
 
 if __name__ == "__main__":

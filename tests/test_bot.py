@@ -16,12 +16,15 @@ DRIVE = "https://drive.google.com/file/d/abc/view"
 class Bot(unittest.TestCase):
     def test_reads_reply(self):
         j = bot.read_request({"message_id": 5, "text": DRIVE + "\nNo swearing", "reply_to_message": {"text": "Demo\n" + PAGE}})
-        self.assertEqual((j["campaign"], j["video"], j["rules"]), (PAGE, DRIVE, "No swearing"))
+        self.assertEqual((j["campaign"], j["links"], j["rules"]), (PAGE, [DRIVE], "No swearing"))
         j = bot.read_request({"message_id": 5, "text": f"{PAGE} https://youtu.be/abc {DRIVE} peak 12:34, 1:02:03\nTag @x at 5:30"})
-        self.assertEqual((j["video"], j["youtube"], j["peaks"], j["rules"]), (DRIVE, "https://youtu.be/abc", "12:34, 1:02:03", "Tag @x at 5:30"))
+        self.assertEqual((j["links"], j["youtube"], j["peaks"], j["rules"]), ([DRIVE], "https://youtu.be/abc", "12:34, 1:02:03", "Tag @x at 5:30"))
         self.assertIsNone(bot.read_request({"message_id": 5, "text": PAGE + " https://youtu.be/abc"}))
         self.assertIsNone(bot.read_request({"message_id": 5, "text": "hi"}))
-        self.assertIsNone(bot.read_request({"message_id": 5, "text": DRIVE}))
+        self.assertEqual(bot.read_request({"message_id": 5, "text": DRIVE}), "which")
+        j = bot.read_request({"message_id": 5, "text": f"Rules {DRIVE}1\nAll content", "reply_to_message": {"text": PAGE},
+                              "entities": [{"type": "text_link", "url": DRIVE + "2"}, {"type": "bold"}]})
+        self.assertEqual(j["links"], [DRIVE + "1", DRIVE + "2"])
 
     def test_ignores_strangers(self):
         sent = []

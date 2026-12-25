@@ -23,9 +23,8 @@ PAGE = re.compile(re.escape(cc.SITE) + r"/c/campaigns/[0-9a-f-]{36}")
 LINK = re.compile(r"https://\S+")
 YOUTUBE = re.compile(r"https://(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)/")
 SEEN, JOBS = Path("state/seen.json"), Path("jobs.json")
-HELP = ("To get a clip: join a campaign, then reply to its message here with the footage link (Google Drive or a direct "
-        "file). If the video is also on YouTube, open it, find the highest point of the replay graph and add it like this: "
-        "peak 12:34. Put any rules you saw after joining under that.")
+HELP = ("To get a clip: join a campaign, then reply to its message here with every link it gives you, all in one message. "
+        "I'll work out which are rules and which are footage. If the video is also on YouTube, add that link too.")
 
 
 def call(method, file=None, **data):
@@ -82,17 +81,20 @@ def shortlist():
 
 
 def read_request(message):
-    """A job from one message, or None if it isn't asking for a clip."""
+    """A job from one message, "which" if it has links but no campaign, or None."""
     text, parent = message.get("text", ""), message.get("reply_to_message", {}).get("text", "")
+    hidden = [e["url"] for e in message.get("entities", []) if e.get("type") == "text_link"]  # links behind words
     page = PAGE.search(text) or PAGE.search(parent)
-    links = [u for u in LINK.findall(text) if not u.startswith(cc.SITE)]
+    links = list(dict.fromkeys(u.rstrip(".,)") for u in LINK.findall(text) + hidden if not u.startswith(cc.SITE)))
     youtube = next((u for u in links if YOUTUBE.match(u)), "")
-    video = next((u for u in links if not YOUTUBE.match(u)), None)
+    files = [u for u in links if not YOUTUBE.match(u)][:10]
     peak = re.search(r"\bpeaks?\b:?((?:[\s,]+(?:and\s+)?\d+(?::\d\d)+)+)", text, re.I)
-    if not (page and video):
+    if not files:
         return None
-    return {"campaign": page.group(0), "video": video, "message": message["message_id"], "youtube": youtube,
-            "peaks": peak.group(1).strip() if peak else "",
+    if not page:
+        return "which"
+    return {"campaign": page.group(0), "links": files, "message": message["message_id"], "youtube": youtube,
+            "peaks": peak.group(1).strip() if peak else "", "text": text,
             "rules": LINK.sub("", text.replace(peak.group(0), "") if peak else text).strip()}
 
 
@@ -104,7 +106,10 @@ def fetch():
         if m.get("chat", {}).get("id") != me():
             continue  # strangers get no answer
         job = read_request(m)
-        if job:
+        if job == "which":
+            say("Which campaign is this for? Please send it again as a reply to that campaign's message.",
+                reply_parameters={"message_id": m["message_id"]})
+        elif job:
             jobs.append(job)
         elif m.get("text"):
             confused = True
@@ -131,11 +136,11 @@ def work():
             subprocess.run(["rm", "-rf", folder], check=True)
         # The clip maker gets no Telegram keys, and its output stays out of the public log.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_"))}
-        env |= {"VIDEO_URL": job["video"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"],
+        env |= {"VIDEO_URL": " ".join(job["links"]), "MESSAGE": job["text"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"],
                 "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
         p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
         reply = {}
-        print('TEMPOUT', p.stdout[-3500:], p.stderr[-800:])
+        print('TEMPOUT', p.stdout[-4500:], p.stderr[-1500:])
         clip, report = Path("out/clip.mp4"), Path("out/report.md")
         if clip.exists() and report.exists():
             if clip.stat().st_size < 49_000_000:

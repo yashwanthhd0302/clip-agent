@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       video_url:
-        description: Link to the source video (Google Drive or direct file, not YouTube)
+        description: All links from the campaign, separated by spaces (Google Drive, Docs or direct files, not YouTube)
         required: true
       campaign_url:
         description: Content Rewards campaign page
@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
-      - run: pip install -q faster-whisper==1.2.1 gdown==5.2.0
+      - run: pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
       - run: python -m unittest discover tests
       - run: python make_clip.py
         env:
