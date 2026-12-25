@@ -27,6 +27,12 @@ ANSWER_TOKENS = 3000
 OUT = Path("out")
 
 
+def status(text):
+    """What is happening now. bot.py shows it on Telegram."""
+    Path("status.txt").write_text(text, encoding="utf-8")
+    print("Status:", text)
+
+
 # ---------- AI ----------
 
 def obj(**props):
@@ -303,13 +309,21 @@ def write_words(cfg, said, rules, brief):
 def run(*cmd):
     p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     if p.returncode:
-        print(p.stderr[-2000:])
+        print(re.sub(r"https?://\S+", "[link]", p.stderr[-2000:]))
         raise sources.Unreadable(f"{cmd[0]} could not process this video")
     return p.stdout
 
 
+def opened(video):
+    """ffmpeg options to read a local file, or a web address without downloading all of it."""
+    if str(video).startswith("https://"):
+        return ["-user_agent", sources.AGENT, "-reconnect", "1", "-reconnect_on_network_error", "1", "-i", video]
+    return ["-i", video]
+
+
 def probe(video):
-    info = json.loads(run("ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height",
+    web = ["-user_agent", sources.AGENT] if str(video).startswith("https://") else []
+    info = json.loads(run("ffprobe", "-v", "error", *web, "-show_entries", "format=duration:stream=codec_type,width,height",
                           "-of", "json", video))
     kinds = {s["codec_type"]: s for s in info["streams"]}
     return {"seconds": float(info["format"]["duration"]), "audio": "audio" in kinds,
@@ -317,7 +331,8 @@ def probe(video):
 
 
 def sound(video):
-    run("ffmpeg", "-y", "-i", video, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "audio.raw")
+    run("ffmpeg", "-y", "-i", video, "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", "1",
+        "-ar", "16000", "-f", "s16le", "audio.raw")
     data = Path("audio.raw").read_bytes()
     Path("audio.raw").unlink()
     return data
@@ -530,18 +545,22 @@ def overlaps(start, end, taken):
     return any(start < b - 1 and end > a + 1 for a, b in taken)
 
 
-def choose(cfg, video, rules, brief, low, high, wanted, first):
+def choose(cfg, video, rules, brief, low, high, wanted, first, part=None):
     """Yields up to `wanted` finished picks from one video. Talking is best; without enough of it, go by picture and sound.
+    `part` is (peak, why) when `video` is only the piece around one most replayed moment.
     `first` is true while there is no clip at all yet: then even a weak moment is better than none."""
     source = probe(video)
     if not source["width"] or source["seconds"] < 5:
         raise sources.Unreadable("it has no usable picture")
     print(f"Source: {source}")
+    status(f"Listening to the video ({source['seconds'] / 60:.0f} minutes long)")
     words = transcribe(video, cfg) if source["audio"] else []
+    status("Choosing the best moments")
     lines = to_lines(words)
     talking = sum(ln["end"] - ln["start"] for ln in lines)
     print(f"Transcript: {len(words)} words, {len(lines)} lines")
-    peaks, chosen_from = most_replayed(source["seconds"], os.environ.get("PEAKS", ""), os.environ.get("YOUTUBE_URL", "").strip())
+    peaks, chosen_from = ([part[0]], part[1]) if part else most_replayed(
+        source["seconds"], os.environ.get("PEAKS", ""), os.environ.get("YOUTUBE_URL", "").strip())
     print("Most replayed at:", [round(p) for p in peaks])
     if talking < max(low, min(60, source["seconds"] * 0.25)):
         length = min(source["seconds"], max(low, min(high, cfg["visual_clip_seconds"])))
@@ -580,6 +599,33 @@ def choose(cfg, video, rules, brief, low, high, wanted, first):
         yield source, words, pick | text, start, min(end, source["seconds"]), note, said
 
 
+def replayed_parts(cfg, f, high):
+    """Fetch only the minutes around the most replayed moments. Returns [] when that isn't possible.
+    Each part is (local file, where it starts in the full video, where its peak is within the part, why)."""
+    typed, youtube = os.environ.get("PEAKS", ""), os.environ.get("YOUTUBE_URL", "").strip()
+    if not (typed or youtube):
+        return []
+    url = sources.remote(f)
+    if not url:
+        return []
+    try:
+        seconds = probe(url)["seconds"]
+        peaks, why = most_replayed(seconds, typed, youtube)
+        parts = []
+        for n, peak in enumerate(peaks[:cfg["clips_per_campaign"]]):
+            status(f"Fetching only the most replayed parts ({n + 1} of {min(len(peaks), cfg['clips_per_campaign'])})")
+            start, end = max(0, peak - high - 30), min(seconds, peak + high + 30)
+            path = Path("source") / f"part{n}.mkv"
+            path.parent.mkdir(exist_ok=True)
+            run("ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", *opened(url), "-t", f"{end - start:.2f}", "-map", "0:v:0",
+                "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero", path)
+            parts.append((path, start, peak - start, why))
+        return parts
+    except (sources.Unreadable, KeyError, ValueError) as e:
+        print("Reading only parts didn't work:", e)
+        return []
+
+
 def gather(cfg, links, message):
     """Open every link and sort what's behind them."""
     items, trouble = [], []
@@ -597,6 +643,28 @@ def gather(cfg, links, message):
     return rules, footage, examples, trouble
 
 
+def clips_from(cfg, f, rules, brief, low, high, wanted, first, used):
+    """Clips from one file. Tries the most replayed parts alone; downloads the whole file only if that gives nothing."""
+    found = 0
+    for video, offset, peak, why in replayed_parts(cfg, f, high):
+        if found == wanted:
+            break
+        for picked in choose(cfg, video, rules, brief, low, high, 1, first and not found, (peak, why)):
+            start, end = offset + picked[3], offset + picked[4]
+            if not overlaps(start, end, used):
+                used.append((start, end))
+                found += 1
+                yield (video, offset, *picked)
+    used.clear()  # times only mean something within one file
+    if found:
+        return
+    status("Downloading the footage")
+    video = sources.save(f, Path("source"), lambda done, size: status(
+        f"Downloading the footage: {done / 1e9:.1f}" + (f" of {size / 1e9:.1f} GB" if size else " GB")))
+    for picked in choose(cfg, video, rules, brief, low, high, wanted, first):
+        yield (video, 0, *picked)
+
+
 def main():
     cfg = json.loads(Path("config.json").read_text())["clip"]
     OUT.mkdir(exist_ok=True)
@@ -611,8 +679,10 @@ def main():
     links = os.environ["VIDEO_URL"].split()
     if any(re.match(r"https?://(?:[\w-]+\.)?(?:youtube\.com|youtu\.be)/", u) for u in links):
         sys.exit("YouTube doesn't allow downloads. Use the campaign's own file or Google Drive link.")
+    status("Opening your links")
     documents, footage, examples, trouble = gather(cfg, links, os.environ.get("MESSAGE", ""))
     extra = "\n\n".join([os.environ.get("EXTRA_RULES", "").strip()] + [d["text"] for d in documents]).strip()
+    status("Reading the campaign's rules")
     rules = read_rules(cfg, campaign, extra)
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
     if not rules["clip_only"]:
@@ -624,15 +694,15 @@ def main():
     if not disclosure and (campaign or extra):
         disclosure = f"Paid partnership with {rules['brand']}" if rules["brand"] else "Paid partnership"
 
-    made, good, silent, report = 0, 0, False, ""
+    made, good, silent, report, used = 0, 0, False, "", []
     for f in footage[:4]:
         if made >= cfg["clips_per_campaign"]:
             break
         try:
-            video = sources.save(f, Path("source"))
-            for source, words, pick, start, end, chosen_from, said in choose(
-                    cfg, video, rules, brief, low, high, cfg["clips_per_campaign"] - made, made == 0):
+            for video, offset, source, words, pick, start, end, chosen_from, said in clips_from(
+                    cfg, f, rules, brief, low, high, cfg["clips_per_campaign"] - made, made == 0, used):
                 made += 1
+                status(f"Making clip {made}")
                 folder = OUT / str(made)
                 folder.mkdir(exist_ok=True)
                 description = describe(pick["description"], rules, disclosure)
@@ -643,11 +713,11 @@ def main():
                                   min(low, int(source["seconds"])), high)
                 good, silent = good + (not issues), silent or not source["audio"]
                 result = {"title": pick["title"][:100], "description": description, "hook": pick["hook"],
-                          "score": pick["score"], "source": f["name"], "source_start": round(start, 2),
-                          "source_end": round(end, 2), "campaign": page, "problems": issues, "paid": bool(disclosure)}
+                          "score": pick["score"], "source": f["name"], "source_start": round(offset + start, 2),
+                          "source_end": round(offset + end, 2), "campaign": page, "problems": issues, "paid": bool(disclosure)}
                 (folder / "details.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
                 text = (f"# Clip {made}{'' if not issues else ' has problems'}\n\n**Title:** {cc.cell(result['title'])}\n\n"
-                        f"**Hook:** {cc.cell(pick['hook'])}\n\n**From:** {cc.cell(f['name'])}, {start:.0f}s to {end:.0f}s, "
+                        f"**Hook:** {cc.cell(pick['hook'])}\n\n**From:** {cc.cell(f['name'])}, {offset + start:.0f}s to {offset + end:.0f}s, "
                         f"chosen from {chosen_from}\n\n**Description:**\n\n{cc.cell(description)}\n"
                         + "".join(f"\n- Problem: {cc.cell(x)}" for x in issues) + "\n")
                 (folder / "report.md").write_text(text, encoding="utf-8")

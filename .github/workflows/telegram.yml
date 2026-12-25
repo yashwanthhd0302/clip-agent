@@ -7,24 +7,26 @@ permissions:
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: |
-          df -h / | tail -1
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc; df -h / | tail -1
-          pip install -q gdown==5.2.0 pypdf
-          python3 - <<'P'
-          import sources, pathlib, re, urllib.request, gdown
-          fs = gdown.download_folder(id="15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl", quiet=True, skip_download=True, remaining_ok=True, use_cookies=False)
-          n = 0
-          for x in fs:
-              if n == 6: break
-              if x.path.endswith((".txt", ".pptx", ".png", ".jpg", ".zip")):
-                  n += 1
-                  try: p = sources.save({"id": x.id, "name": x.path, "url": ""}, pathlib.Path("source")); print("GOT", x.path, p.stat().st_size)
-                  except sources.Unreadable as e: print("GOT", x.path, "refused:", e)
-          for key in ("1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ", "0B9P1L--7Wd2vNm9zMTJWOGxobkU"):
-              r = urllib.request.urlopen(urllib.request.Request(f"https://drive.usercontent.google.com/download?id={key}&export=download&confirm=t", headers={"User-Agent": sources.AGENT}))
-              t = r.read(300000).decode("utf-8", "replace"); print("PAGE", r.url[:60], r.headers.get("Content-Type"), re.sub(r"\s+", " ", re.sub(r"(?s)<(script|style).*?</\1>|<[^>]+>", " ", t))[:500])
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
+          pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
+      - run: |
+          python - <<'P'
+          import sources
+          for i in sources.open_link("https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl", "x"):
+              if i["name"] in ("gdown.pptx",): print("RANGE", i["name"], bool(sources.remote(i))); break
           P
+          export VIDEO_URL=https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_Web_01.mp4 PEAKS="0:35, 1:45, 3:10"
+          python - <<'P' || export VIDEO_URL=https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Aunon_FINAL_Web_01.mp4
+          import os, urllib.request; urllib.request.urlopen(urllib.request.Request(os.environ["VIDEO_URL"], method="HEAD"))
+          P
+          echo $VIDEO_URL; time python make_clip.py; ls -la source out/*/
+          ffmpeg -v error -y -i out/1/clip.mp4 -vf "fps=1/6,scale=300:-1,tile=4x1" -frames:v 1 -q:v 6 p.jpg; echo "IMG $(base64 -w0 p.jpg)"

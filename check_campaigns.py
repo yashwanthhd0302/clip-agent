@@ -178,8 +178,14 @@ def value(c):
 
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode("utf-8", "replace")
+    for wait in (5, 20, 60, None):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code not in (500, 502, 503, 504) or wait is None:
+                raise
+        time.sleep(wait)
 
 
 def campaign_urls(sitemap):

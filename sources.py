@@ -139,8 +139,20 @@ def drive_file(key):
     return r
 
 
-def save(i, folder):
-    """Download one video."""
+def remote(i):
+    """An address ffmpeg can jump around in, or "" if this server only sends whole files."""
+    url = f"https://drive.usercontent.google.com/download?id={i['id']}&export=download&confirm=t" if i["id"] else i["url"]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT, "Range": "bytes=0-99"}), timeout=60) as r:
+            if "text/html" in r.headers.get("Content-Type", ""):
+                raise Unreadable("it is private" if "accounts.google.com" in r.url else why_refused(r.read(1 << 20).decode("utf-8", "replace")))
+            return url if r.status == 206 else ""
+    except urllib.error.URLError:  # save() will say what is wrong
+        return ""
+
+
+def save(i, folder, tell=lambda done, size: None):
+    """Download one video. `tell` hears about progress every half gigabyte."""
     folder.mkdir(exist_ok=True)
     for old in folder.iterdir():
         old.unlink()
@@ -152,9 +164,12 @@ def save(i, folder):
         room = shutil.disk_usage(folder).free - (2 << 30)
         if size > room:
             raise Unreadable(f"it is {size / 1e9:.0f} GB, and there is only room for {max(room, 0) / 1e9:.0f} GB")
-        done = 0
+        done = told = 0
         while chunk := r.read(4 << 20):
             done += len(chunk)
+            if done - told > 5e8:
+                told = done
+                tell(done, size)
             if done > room:
                 raise Unreadable("it is too big")
             f.write(chunk)

@@ -12,7 +12,7 @@ Finds paid clipping campaigns on [Content Rewards](https://contentrewards.com), 
 4. The bot makes up to three clips from different moments, uploads them to YouTube as **private**, and sends the links with a good posting time for each.
 5. Check each clip and the "Check yourself" points, schedule it in YouTube Studio, and submit its YouTube link on the campaign page once it is public.
 
-If a clip fails, reply to your own message with the links and write `retry`. Send `skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
+If Google pauses a file because too many people downloaded it, the bot sets that campaign aside, moves on, and tries again by itself after about a day, up to three times. For other failures, send `Retry`. While clips are being made, one Telegram message keeps showing the current step. Send `Skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
 
 ## How it works
 
@@ -56,6 +56,8 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Three clips per campaign, spread over the day** at US morning, afternoon and evening, all in one niche. A second or third clip is only made if its moment scores well enough.
 - **Look:** hook on screen the whole time as plain white text on a darkened blurred background, no box. Captions of up to 3 words with the spoken word in yellow. The first frame carries the hook, so it works as the thumbnail.
 - **Moment:** YouTube's "most replayed" graph when a YouTube link is given and the lengths match. Otherwise the transcript. Without talking, the busiest stretches are shown to a vision model.
+- **Big files:** when the replay graph (or a typed `peak`) can be used, only a few minutes around each peak are fetched. The whole file is downloaded only if that isn't possible.
+- **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
 - **Private uploads:** the AI can misread rules, and a wrong public post can cost payouts or the account. Going public stays a human step for now.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
 - **No downloading from YouTube:** it is against YouTube's terms. Footage comes from the campaign's own links.
