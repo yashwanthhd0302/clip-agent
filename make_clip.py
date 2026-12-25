@@ -20,6 +20,7 @@ from pathlib import Path
 
 import check_campaigns as cc
 import sources
+import transcripts
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 WINDOW_BYTES = 9000  # about 3,000 tokens
@@ -574,7 +575,7 @@ def overlaps(start, end, taken):
 
 def choose(cfg, video, rules, brief, low, high, wanted, first, part=None):
     """Yields up to `wanted` finished picks from one video. Talking is best; without enough of it, go by picture and sound.
-    `part` is (peak, why) when `video` is only the piece around one most replayed moment.
+    `part` is (peak, why, what to look for) when `video` is only the piece around one most replayed moment.
     `first` is true while there is no clip at all yet: then even a weak moment is better than none."""
     source = probe(video)
     if not source["width"] or source["seconds"] < 5:
@@ -586,7 +587,9 @@ def choose(cfg, video, rules, brief, low, high, wanted, first, part=None):
     lines = to_lines(words)
     talking = sum(ln["end"] - ln["start"] for ln in lines)
     print(f"Transcript: {len(words)} words, {len(lines)} lines")
-    peaks, chosen_from = ([part[0]], part[1]) if part else most_replayed(
+    if part and part[2]:
+        brief += f"\nThe moment to find in this part: {part[2]}"
+    peaks, chosen_from = ([part[0]] if part[0] is not None else [], part[1]) if part else most_replayed(
         source["seconds"], os.environ.get("PEAKS", ""), os.environ.get("YOUTUBE_URL", "").strip())
     print("Most replayed at:", [round(p) for p in peaks])
     if talking < max(low, min(60, source["seconds"] * 0.25)):
@@ -626,9 +629,14 @@ def choose(cfg, video, rules, brief, low, high, wanted, first, part=None):
         yield source, words, pick | text, start, min(end, source["seconds"]), note, said
 
 
+def fetch_part(url, start, end, path):
+    run("ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", *opened(url), "-t", f"{end - start:.2f}", "-map", "0:v:0",
+        "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero", path)
+
+
 def replayed_parts(cfg, f, high):
     """Fetch only the minutes around the most replayed moments. Returns [] when that isn't possible.
-    Each part is (local file, where it starts in the full video, where its peak is within the part, why)."""
+    Each part is (local file, where it starts in the full video, where its peak is within the part, why, what to look for)."""
     typed, youtube = os.environ.get("PEAKS", ""), os.environ.get("YOUTUBE_URL", "").strip()
     if not (typed or youtube):
         return []
@@ -644,12 +652,45 @@ def replayed_parts(cfg, f, high):
             start, end = max(0, peak - high - 30), min(seconds, peak + high + 30)
             path = Path("source") / f"part{n}.mkv"
             path.parent.mkdir(exist_ok=True)
-            run("ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", *opened(url), "-t", f"{end - start:.2f}", "-map", "0:v:0",
-                "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero", path)
-            parts.append((path, start, peak - start, why))
+            fetch_part(url, start, end, path)
+            parts.append((path, start, peak - start, why, ""))
         return parts
     except (sources.Unreadable, KeyError, ValueError) as e:
         print("Reading only parts didn't work:", e)
+        return []
+
+
+def transcript_parts(cfg, f, rules, brief, low, high):
+    """Choose moments in the campaign's own transcript, then fetch only those minutes. [] when that isn't possible."""
+    if not f.get("transcript"):
+        return []
+    url = sources.remote(f)
+    if not url:
+        return []
+    try:
+        seconds = probe(url)["seconds"]
+        status("Reading the campaign's transcript")
+        text = sources.read_file({**f["transcript"], "document": True})
+        lines, exact = transcripts.read(text, seconds)
+        if len(text) < seconds * 3:  # far too little text for this video: not its transcript
+            return []
+        parts, taken = [], []
+        for m in pick_moments(cfg, lines, rules, brief, low, high):
+            start, end = lines[m["first_line"]]["start"], lines[m["last_line"]]["end"]
+            margin = 30 if exact else 90  # estimated times can be off by a minute or so
+            start, end = max(0, start - margin), min(seconds, end + margin)
+            if len(parts) == cfg["clips_per_campaign"] or (parts and m["score"] < cfg["min_score_for_extra_clips"]) or overlaps(start, end, taken):
+                continue
+            taken.append((start, end))
+            status(f"Fetching only the parts I chose from the transcript ({len(parts) + 1})")
+            path = Path("source") / f"chosen{len(parts)}.mkv"
+            path.parent.mkdir(exist_ok=True)
+            fetch_part(url, start, end, path)
+            said = " ".join(ln["text"] for ln in lines[m["first_line"]:m["last_line"] + 1])[:500]
+            parts.append((path, start, None, "the campaign's transcript", f"{m['idea']} It goes like this: {said}"))
+        return parts
+    except (sources.Unreadable, KeyError, ValueError) as e:
+        print("The transcript didn't help:", e)
         return []
 
 
@@ -735,12 +776,13 @@ def plan_for(cfg, campaign, items, f, trouble, known={}, mark=None):
 
 
 def clips_from(cfg, f, rules, brief, low, high, wanted, first, used):
-    """Clips from one file. Tries the most replayed parts alone; downloads the whole file only if that gives nothing."""
+    """Clips from one file. First the most replayed or recommended parts, then parts chosen in the campaign's transcript.
+    Only if neither works, the whole file is downloaded and listened to."""
     found = 0
-    for video, offset, peak, why in replayed_parts(cfg, f, high):
+    for video, offset, peak, why, idea in replayed_parts(cfg, f, high) or transcript_parts(cfg, f, rules, brief, low, high):
         if found == wanted:
             break
-        for picked in choose(cfg, video, rules, brief, low, high, 1, first and not found, (peak, why)):
+        for picked in choose(cfg, video, rules, brief, low, high, 1, first and not found, (peak, why, idea)):
             start, end = offset + picked[3], offset + picked[4]
             if not overlaps(start, end, used):
                 used.append((start, end))
@@ -785,6 +827,7 @@ def main():
         if made >= cfg["clips_per_campaign"]:
             break
         try:
+            f["transcript"] = transcripts.find(items, f)
             plan = plan_for(cfg, campaign, items, f, opening, mark=found.get("watermark"))
             os.environ["PEAKS"] = typed_peaks or " ".join(f.get("moments", []))
             os.environ["PEAKS_FROM"] = "the times you gave" if typed_peaks else "a moment the campaign recommends"

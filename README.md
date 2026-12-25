@@ -25,6 +25,7 @@ If Google pauses a file because too many people downloaded it, the bot sets that
 | Open links, list Drive folders, read rule documents | `sources.py` | Code; AI tells footage from example clips |
 | Explore what the campaign handed out: open links, read documents, follow links inside them, check videos, choose the footage | `agent.py` | AI agent with tools; code checks its plan |
 | Read the rules, pick the moment, choose the ending, write hook, title, description | `make_clip.py` | AI, then code checks the result |
+| Find moments in a transcript the campaign supplies | `transcripts.py` | Code; AI picks |
 | Transcribe, cut, make vertical, burn in captions | `make_clip.py` (faster-whisper, ffmpeg) | Code |
 | Upload | `youtube.py` | Code |
 
@@ -58,7 +59,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Three clips per campaign, spread over the day** at US morning, afternoon and evening, all in one niche. A second or third clip is only made if its moment scores well enough.
 - **Look:** hook on screen the whole time as plain white text on a darkened blurred background, no box. Captions of up to 3 words with the spoken word in yellow. The first frame carries the hook, so it works as the thumbnail.
 - **Moment:** YouTube's "most replayed" graph when a YouTube link is given and the lengths match. Otherwise the transcript. Without talking, the busiest stretches are shown to a vision model.
-- **Big files:** when the replay graph (or a typed `peak`) can be used, only a few minutes around each peak are fetched. The whole file is downloaded only if that isn't possible.
+- **Big files:** the bot looks for moments in this order: a typed `peak`, times the campaign recommends, YouTube's replay graph, the campaign's own transcript. Then it fetches and listens to only those few minutes. The whole file is downloaded and transcribed only if none of these work, which takes long.
 - **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
 - **Automatic publishing**, chosen by the owner after checking the first real clips. The bot leaves a clip private if a link couldn't be opened, the campaign has requirements hidden until you join and none were pasted, the rules were too long to read, or there were no rules. Set `auto_schedule` to `false` to turn it off.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
