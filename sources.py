@@ -90,7 +90,9 @@ def open_link(url, note=""):
             files = gdown.download_folder(id=folder.group(1), quiet=True, skip_download=True, remaining_ok=True, use_cookies=False)
             if files is None:
                 raise Unreadable("the folder isn't shared with anyone who has the link")
-            return [read_file(item(Path(f.path).name, f"{where}/{Path(f.path).parent}", f.id)) for f in files]
+            found = [item(Path(f.path).name, f"{where}/{Path(f.path).parent}", f.id) for f in files]
+            papers = [i for i in found if not i["video"]][:15]
+            return [read_file(i) if i in papers else i for i in found]
         key = re.search(r"/d/([\w-]{10,})", parts.path) or re.search(r"[?&]id=([\w-]{10,})", url)
         if not key:
             raise Unreadable("I don't know this kind of Drive link")
@@ -136,6 +138,6 @@ def sort_items(items, answer):
     footage = [i for i in pick("footage") if i["video"] and i not in examples]
     if not footage:
         footage = [i for i in items if i["video"] and i not in examples]
-    # Every document that isn't footage counts as rules unless the AI says it is unrelated.
-    rules = [i for i in items if i["text"] and not i["video"] and i not in pick("unrelated")]
+    # Every readable document counts as rules. The AI has no say: missing a rule can cost the payout.
+    rules = [i for i in items if i["text"] and not i["video"]]
     return rules, footage, examples
