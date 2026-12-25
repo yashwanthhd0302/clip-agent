@@ -1,8 +1,13 @@
 """Telegram side of clip-agent. Only ever talks to TELEGRAM_CHAT_ID.
 
-  python bot.py shortlist   send new campaigns from campaigns.json
-  python bot.py fetch       save requested clips to jobs.json (reply to a campaign with its footage link)
-  python bot.py work        make the clips in jobs.json and send them back
+  python bot.py queue   score new campaigns and save the good ones, best first, in queue.json
+  python bot.py fetch   read Telegram; save requested clips to jobs.json
+  python bot.py work    make those clips, put them on YouTube and report back
+  python bot.py next    send the next campaign, but only when none is waiting
+
+queue.json is written only by the campaign check and progress.json only by the Telegram run,
+so the two never overwrite each other. Both are public: they hold campaign pages, never links
+from messages.
 
 This repo's logs are public, so links and rules from messages are never printed.
 """
@@ -24,9 +29,9 @@ import youtube
 PAGE = re.compile(re.escape(cc.SITE) + r"/c/campaigns/[0-9a-f-]{36}")
 LINK = re.compile(r"https://\S+")
 YOUTUBE = re.compile(r"https://(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)/")
-SEEN, JOBS = Path("state/seen.json"), Path("jobs.json")
-HELP = ("To get a clip: join a campaign, then reply to its message here with every link it gives you, all in one message. "
-        "I'll work out which are rules and which are footage. If the video is also on YouTube, add that link too.")
+QUEUE, PROGRESS, JOBS = Path("queue.json"), Path("progress.json"), Path("jobs.json")
+HELP = ("Join it, then send me every link the campaign gives you, all in one message. I'll work out which are rules and "
+        "which are footage. If the video is on YouTube too, add that link.\n\nNot interested? Send: skip")
 
 
 def call(method, file=None, **data):
@@ -47,6 +52,25 @@ def call(method, file=None, **data):
     except urllib.error.URLError:
         why = "no connection"
     sys.exit(f"Telegram {method} failed: {why}")
+
+
+def load(path, empty):
+    return json.loads(path.read_text()) if path.exists() else empty
+
+
+def progress():
+    return load(PROGRESS, {"current": "", "done": [], "told_empty": False})
+
+
+def finish(state, url):
+    """This campaign is dealt with, so the next one can be sent."""
+    state["done"] = [u for u in state["done"] if u != url][-2000:] + [url]
+    if state["current"] == url:
+        state["current"] = ""
+
+
+def save(state):
+    PROGRESS.write_text(json.dumps(state, indent=1) + "\n")
 
 
 def me():
@@ -95,27 +119,42 @@ def card(c):
     return "\n".join(lines + ["", c["url"]])
 
 
-def shortlist():
+def queue():
     cfg = json.loads(Path("config.json").read_text())
-    seen = json.loads(SEEN.read_text()) if SEEN.exists() else []
-    fresh = [c for c in json.loads(Path("campaigns.json").read_text()) if c["url"] not in seen]
-    judged = judge(fresh, cfg)
-    good = [c for c in judged if c["fit"] >= cfg["min_fit"] and c["viewers"] != "other country"]
-    send = good[:cfg["shortlist_size"]]
-    if send:
-        say(f"{len(send)} new campaign{'s' if len(send) > 1 else ''} that fit what you want, best first. {HELP}")
-    for c in send:
-        say(card(c))
-    # Good ones that didn't make this message stay unseen, so they come next time.
-    later = {c["url"] for c in good[len(send):]}
-    seen += [c["url"] for c in judged if c["url"] not in later]
-    SEEN.parent.mkdir(exist_ok=True)
-    SEEN.write_text(json.dumps(seen[-3000:]))
-    print(f"Judged {len(judged)}, {len(good)} fit, sent {len(send)} campaigns")
+    known = load(QUEUE, {"judged": {}})["judged"]
+    now = json.loads(Path("campaigns.json").read_text())
+    for c in judge([c for c in now if c["url"] not in known], cfg):
+        known[c["url"]] = {k: c[k] for k in ("fit", "why", "viewers")}
+    good = [{**c, **known[c["url"]]} for c in now if c["url"] in known]
+    good = [c for c in good if c["fit"] >= cfg["min_fit"] and c["viewers"] != "other country"]
+    good.sort(key=lambda c: (-c["fit"], -cc.value(c)))
+    keep = ("title", "url", "why", "fit", "viewers", "rate_per_1k", "min_payout", "budget_left", "creators", "warnings")
+    QUEUE.write_text(json.dumps({"queue": [{k: c[k] for k in keep} for c in good],
+                                 "judged": dict(list(known.items())[-3000:])}, indent=1, ensure_ascii=False) + "\n")
+    print(f"{len(good)} campaigns in the queue")
 
 
-def read_request(message):
-    """A job from one message, "which" if it has links but no campaign, or None."""
+def send_next():
+    state, waiting = progress(), load(QUEUE, {"queue": []})["queue"]
+    if state["current"]:
+        if not waiting or any(c["url"] == state["current"] for c in waiting):
+            return print("Still waiting for an answer about the last campaign")
+        say("The campaign I sent last has closed or is nearly out of money, so I'm moving on.")
+        finish(state, state["current"])
+    fresh = [c for c in waiting if c["url"] not in state["done"]]
+    if fresh:
+        say(card(fresh[0]) + "\n\n" + HELP)
+        state["current"], state["told_empty"] = fresh[0]["url"], False
+        print("Sent the next campaign")
+    elif not state["told_empty"]:
+        say("That's all the good campaigns for now. I'll send the next one when I find it.")
+        state["told_empty"] = True
+    save(state)
+
+
+def read_request(message, current=""):
+    """A job from one message, "which" if it has links but no campaign, or None.
+    Without a campaign link or a reply to one, it is about the campaign sent last."""
     text, parent = message.get("text", ""), message.get("reply_to_message", {}).get("text", "")
     hidden = [e["url"] for e in message.get("entities", []) if e.get("type") == "text_link"]  # links behind words
     page = PAGE.search(text) or PAGE.search(parent)
@@ -125,37 +164,57 @@ def read_request(message):
     peak = re.search(r"\bpeaks?\b:?((?:[\s,]+(?:and\s+)?\d+(?::\d\d)+)+)", text, re.I)
     if not files:
         return None
+    page = page.group(0) if page else current
     if not page:
         return "which"
-    return {"campaign": page.group(0), "links": files, "message": message["message_id"], "youtube": youtube,
+    return {"campaign": page, "links": files, "message": message["message_id"], "youtube": youtube,
             "peaks": peak.group(1).strip() if peak else "", "text": text,
             "rules": LINK.sub("", text.replace(peak.group(0), "") if peak else text).strip()}
 
 
+def join_jobs(jobs):
+    """Links sent in several messages for the same campaign become one job."""
+    joined = {}
+    for j in jobs:
+        first = joined.setdefault(j["campaign"], j)
+        if first is not j:
+            first["links"] = list(dict.fromkeys(first["links"] + j["links"]))[:10]
+            for k in ("text", "rules", "peaks"):
+                first[k] = (first[k] + "\n" + j[k]).strip()
+            first["youtube"] = first["youtube"] or j["youtube"]
+            first["message"] = j["message"]
+    return list(joined.values())
+
+
 def fetch():
     updates = call("getUpdates", allowed_updates=["message"])
-    jobs, confused = [], False
+    jobs, confused, state = [], False, progress()
     for u in updates:
         m = u.get("message", {})
         if m.get("chat", {}).get("id") != me():
             continue  # strangers get no answer
-        job = read_request(m)
+        text = m.get("text", "").strip()
+        job = read_request(m, state["current"])
         if job == "which":
             say("Which campaign is this for? Please send it again as a reply to that campaign's message.",
                 reply_parameters={"message_id": m["message_id"]})
         elif job:
             jobs.append(job)
-        elif m.get("text"):
+        elif text.lower().strip("/.! ") in ("skip", "next") and state["current"]:
+            finish(state, state["current"])
+        elif text and text.lower() != "/start":
             confused = True
     if updates:  # tell Telegram these are handled, so a crash can't repeat them
         call("getUpdates", offset=updates[-1]["update_id"] + 1, limit=1)
+    save(state)
+    jobs = join_jobs(jobs)
     if len(jobs) > 3:
         say("I'll do the first 3. Please send the others again after that.")
     jobs = jobs[:3]
     for j in jobs:
         say("Got it. I'm making the clip now. A long video can take a while.", reply_parameters={"message_id": j["message"]})
     if confused and not jobs:
-        say(HELP)
+        say("I can't chat, I only understand links and skip. " + HELP)
     JOBS.write_text(json.dumps(jobs))
     print(f"{len(jobs)} clips requested")
     if os.environ.get("GITHUB_OUTPUT"):
@@ -199,12 +258,15 @@ def work():
                 note = "\n\nThe clip is too big for Telegram (over 50 MB)."
             say(report.read_text().replace("**", "").replace("# ", "") + note, **reply)
             say(put_on_youtube(clip), **reply)
+            state = progress()
+            finish(state, job["campaign"])
+            save(state)
         else:
             failed += 1
             last = [x for x in p.stderr.strip().splitlines() if x.strip()][-1:] or ["unknown reason"]
-            say("I couldn't make that clip: " + last[0], **reply)
+            say("I couldn't make that clip: " + last[0] + "\n\nSend the links again to retry, or send: skip", **reply)
     print(f"Done, {failed} failed")
 
 
 if __name__ == "__main__":
-    {"shortlist": shortlist, "fetch": fetch, "work": work}[sys.argv[1]]()
+    {"queue": queue, "fetch": fetch, "work": work, "next": send_next}[sys.argv[1]]()

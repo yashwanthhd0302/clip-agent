@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: "*/10 * * * *"
 permissions:
-  contents: read
+  contents: write  # to save progress.json
 concurrency: clips  # one at a time, so Groq's per-minute limit is never shared
 jobs:
   clips:
@@ -15,6 +15,8 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main  # a run that waited in line still gets the latest progress
       - id: fetch
         run: python3 bot.py fetch
       - uses: actions/setup-python@v5
@@ -32,3 +34,18 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      - if: always() && steps.fetch.outcome == 'success'
+        run: python3 bot.py next
+      - name: Remember where we are
+        if: always() && steps.fetch.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add progress.json
+          git diff --cached --quiet && exit 0
+          git commit -qm "Update progress"
+          for try in 1 2 3 4 5; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep $((try * 3))
+          done
+          exit 1

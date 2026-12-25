@@ -46,28 +46,71 @@ class Bot(unittest.TestCase):
         self.assertIn(("getUpdates", {"offset": 3, "limit": 1}), sent)
 
 
-class Taste(unittest.TestCase):
-    def test_only_sends_what_fits(self):
+class Queue(unittest.TestCase):
+    def setUp(self):
+        self.here, self.dir = os.getcwd(), tempfile.TemporaryDirectory()
+        os.chdir(self.dir.name)
+        self.sent = []
+        self.updates = []
+        for p in (mock.patch.object(bot, "say", lambda t, **k: self.sent.append(t)),
+                  mock.patch.object(bot, "call", lambda m, **k: self.updates),
+                  mock.patch.dict(os.environ, {"TELEGRAM_CHAT_ID": "42"})):
+            p.start()
+            self.addCleanup(p.stop)
+        os.environ.pop("GITHUB_OUTPUT", None)
+
+    def tearDown(self):
+        os.chdir(self.here)
+        self.dir.cleanup()
+
+    def write(self, name, data):
+        with open(name, "w") as f:
+            json.dump(data, f)
+
+    def message(self, *texts):
+        self.updates = [{"update_id": i, "message": {"message_id": i, "chat": {"id": 42}, "text": t}} for i, t in enumerate(texts)]
+        bot.fetch()
+        with open("jobs.json") as f:
+            return json.load(f)
+
+    def fill(self):
         base = {"title": "T: $1", "own_text": "x", "rate_per_1k": 2, "min_payout": 1, "budget_left": 900, "creators": 3, "warnings": []}
-        camps = [{**base, "url": f"u{i}"} for i in range(4)]
-        scores = [(9, "anywhere"), (2, "anywhere"), (10, "other country"), (8, "US or UK")]
+        self.write("campaigns.json", [{**base, "url": f"u{i}"} for i in range(5)])
+        self.write("config.json", {"clip": {}, "looking_for": "podcasts", "min_fit": 7})
+        scores = [(8, "anywhere"), (2, "anywhere"), (10, "other country"), (9, "US or UK"), (7, "anywhere")]
         reply = {"campaigns": [{"number": i, "fit": f, "why": "w", "viewers": v} for i, (f, v) in enumerate(scores)] + [
             {"number": 77, "fit": 10, "why": "made up", "viewers": "anywhere"}]}
-        cfg = {"clip": {}, "looking_for": "podcasts", "min_fit": 7, "shortlist_size": 1}
-        sent, here = [], os.getcwd()
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(mc, "ask", lambda *a: reply), mock.patch.object(bot, "say", sent.append):
-            os.chdir(d)
-            try:
-                for name, data in (("config.json", cfg), ("campaigns.json", camps)):
-                    with open(name, "w") as f:
-                        json.dump(data, f)
-                bot.shortlist()
-                with open("state/seen.json") as f:
-                    self.assertEqual(sorted(json.load(f)), ["u0", "u1", "u2"])  # u3 fits, so it waits for next time
-            finally:
-                os.chdir(here)
-        self.assertEqual(len(sent), 2)
-        self.assertIn("u0", sent[1])
+        with mock.patch.object(mc, "ask", lambda *a: reply):
+            bot.queue()
+
+    def test_one_at_a_time(self):
+        self.fill()
+        self.assertEqual([c["url"] for c in bot.load(bot.QUEUE, {})["queue"]], ["u3", "u0", "u4"])
+        bot.send_next()
+        bot.send_next()
+        self.assertEqual(len(self.sent), 1)  # it waits for an answer
+        self.assertIn("u3", self.sent[0])
+        jobs = self.message(DRIVE + "1", DRIVE + "2")  # no reply needed, and two messages are one job
+        self.assertEqual([(j["campaign"], j["links"]) for j in jobs], [("u3", [DRIVE + "1", DRIVE + "2"])])
+        bot.send_next()
+        self.assertEqual(bot.progress()["current"], "u3")  # not finished until the clip is made
+        self.message("Skip")
+        bot.send_next()
+        self.assertEqual(bot.progress()["current"], "u0")
+        self.message("skip")
+        bot.send_next()
+        self.message("skip")
+        bot.send_next()
+        bot.send_next()
+        self.assertEqual(sum("all the good campaigns" in t for t in self.sent), 1)
+
+    def test_closed_campaign_moves_on(self):
+        self.fill()
+        bot.send_next()
+        q = bot.load(bot.QUEUE, {})
+        self.write("queue.json", {**q, "queue": q["queue"][1:]})
+        bot.send_next()
+        self.assertEqual(bot.progress()["current"], "u0")
 
 
 class Pace(unittest.TestCase):
