@@ -101,13 +101,17 @@ def open_link(url, note=""):
         return [read_file(i)]
     if not url.startswith("https://"):
         raise Unreadable("only https links work")
-    name = Path(parts.path).name
+    if host.endswith("dropbox.com"):  # dl=1 is Dropbox's own direct download
+        url = re.sub(r"([?&])dl=0", r"\1dl=1", url) if "dl=" in url else url + ("&" if parts.query else "?") + "dl=1"
+    name = urllib.parse.unquote(Path(parts.path).name)
     if Path(name).suffix.lower() in VIDEO_TYPES:
         return [item(name, where, url=url)]
     page = get(url, 2 << 20)
     text = to_text(page, name)
     if not text:  # a web page: keep its words
         text = re.sub(r"\s+", " ", re.sub(r"(?s)<(script|style).*?</\1>|<[^>]+>", " ", page.decode("utf-8", "replace")))
+        if len(text.strip()) < 300 or re.search(r"enable javascript|javascript (?:is )?(?:required|disabled)|log ?in to continue", text[:2000], re.I):
+            raise Unreadable("this kind of page only opens in a browser")
     return [item(name or host, where, url=url, text=text)]
 
 

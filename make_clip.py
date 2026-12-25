@@ -45,7 +45,7 @@ NUMS = {"type": "array", "items": NUM}
 SORTED = obj(footage=NUMS, examples=NUMS)
 SEEN = obj(best=NUM, what_happens=TEXT, hook=TEXT, title=TEXT, description=TEXT)
 RULES = obj(brand=TEXT, clip_only=YES, why_not=TEXT, required_in_description=LIST, forbidden_phrases=LIST, disclosure=TEXT,
-            on_screen_end_text=TEXT, min_seconds=NUM, max_seconds=NUM, needs_human=LIST)
+            on_screen_end_text=TEXT, min_seconds=NUM, max_seconds=NUM, max_clips=NUM, needs_human=LIST)
 MOMENT = obj(idea=TEXT, first_line=NUM, last_line=NUM, score=NUM)
 MOMENTS = obj(moments={"type": "array", "items": MOMENT})
 ENDING = obj(finish=TEXT, last_line=NUM)
@@ -109,7 +109,7 @@ def ask(cfg, system, user, schema, images=()):
 
 
 NO_RULES = {"brand": "", "clip_only": True, "why_not": "", "required_in_description": [], "forbidden_phrases": [],
-            "disclosure": "", "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "needs_human": []}
+            "disclosure": "", "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "max_clips": 0, "needs_human": []}
 
 
 def merge_rules(found):
@@ -122,7 +122,8 @@ def merge_rules(found):
             out[k] = out[k] or r[k].strip()
         out["clip_only"] = out["clip_only"] and r["clip_only"]
         out["min_seconds"] = max(out["min_seconds"], r["min_seconds"])
-        out["max_seconds"] = min([m for m in (out["max_seconds"], r["max_seconds"]) if m > 0], default=0)
+        for k in ("max_seconds", "max_clips"):
+            out[k] = min([m for m in (out[k], r[k]) if m > 0], default=0)
     return out
 
 
@@ -155,6 +156,8 @@ def read_rules(cfg, campaign, extra):
         "required_in_description: exact hashtags, mentions or text that must appear in the caption or description. "
         "forbidden_phrases: exact words that must not be used. disclosure: the exact ad disclosure wording it demands. "
         "on_screen_end_text: exact text it demands at the end of the video. "
+        "max_clips: the most clips one creator may post for this campaign, per day or in total, whichever is lower; 0 if "
+        "it sets no limit. "
         "needs_human: every other rule that code cannot check from this list, in short plain words, such as audience "
         "country limits, account requirements, posting frequency, approved footage or music."), p, RULES) for p in parts[:6]])
     if len(parts) > 6:
@@ -692,6 +695,8 @@ def main():
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
     if not rules["clip_only"]:
         sys.exit("I skipped this one, because the campaign wants more than a clip: " + rules["why_not"])
+    if rules["max_clips"]:
+        cfg["clips_per_campaign"] = min(cfg["clips_per_campaign"], rules["max_clips"])
     low, high = limits(cfg, rules)
     brief = f"{campaign['title']}\n{campaign['own_text'][:900]}" if campaign else ""
 

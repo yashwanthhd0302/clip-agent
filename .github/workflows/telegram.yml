@@ -9,7 +9,7 @@ concurrency: clips  # one at a time, so Groq's per-minute limit is never shared
 jobs:
   clips:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -23,6 +23,11 @@ jobs:
         if: steps.fetch.outputs.jobs != '0'
         with:
           python-version: "3.12"
+      - uses: actions/cache@v4  # the speech model, so clips don't depend on another website being up
+        if: steps.fetch.outputs.jobs != '0'
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-1
       - if: steps.fetch.outputs.jobs != '0'
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc  # room for 4K footage

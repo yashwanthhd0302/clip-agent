@@ -75,6 +75,10 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - Automatic publishing has only been tested offline. Google may keep uploads from an app it hasn't reviewed private; the bot checks and says so.
 - YouTube can block the "most replayed" graph at any time. The clip is then made from the transcript.
 
+- At most three clips a day are posted, so one campaign a day is the natural pace. More campaigns simply push clips to later days.
+- Groq's free daily limit covers roughly two or three campaigns. After that the bot waits a day by itself.
+- The cron-job.org token for GitHub expires (after a year at most). If the bot stops waking up, make a new one.
+
 ## Ideas for later
 
 A first comment on each video, choosing a striking face for the first frame, TikTok and Instagram.
