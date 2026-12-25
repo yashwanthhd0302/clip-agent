@@ -81,7 +81,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - YouTube can block the "most replayed" graph at any time. The clip is then made from the transcript.
 
 - At most three clips a day are posted, so one campaign a day is the natural pace. More campaigns simply push clips to later days.
-- Groq's free daily limit covers roughly two or three campaigns. After that the bot waits a day by itself.
+- Groq limits each model separately. When one has used its daily allowance, the next in `backup_models` takes over. When all are used up, the bot says until when it waits and then carries on with the same campaign by itself. Testing uses the same allowance.
 - The cron-job.org token for GitHub expires (after a year at most). If the bot stops waking up, make a new one.
 
 ## Ideas for later

@@ -20,7 +20,7 @@ class Agent(unittest.TestCase):
     def explore(self, items, steps):
         self.seen = []
         todo = iter(steps)
-        with mock.patch.object(mc, "ask", lambda c, s, user, schema, tools, must: self.seen.append(user) or next(todo)):
+        with mock.patch.object(mc, "ask", lambda c, s, user, schema, tools=None: self.seen.append(user) or (next(todo) if tools else next(todo)[1])):
             return agent.explore({"agent_turns": 7}, items, ["https://drive.google.com/drive/folders/x"], "msg", None)
 
     def test_follows_a_link_hidden_in_a_document(self):
@@ -57,7 +57,7 @@ class Agent(unittest.TestCase):
         items = [src.item(f"A rather long file name number {n}", "library/some folder", str(n), mime="video/mp4", folder=(0,)) for n in range(400)]
         s = agent.Scout({}, items, ["https://drive.google.com/x"] * 20, "m" * 5000, {"title": "t" * 80, "own_text": "o" * 5000})
         s.notes, s.paper = "n" * 9000, "p" * 9000
-        with mock.patch.object(mc, "ask", lambda c, system, user, schema, tools, must: len((system + user + mc.json.dumps(tools)).encode())):
+        with mock.patch.object(mc, "ask", lambda c, system, user, schema, tools=None: len((system + user + mc.json.dumps(tools)).encode())):
             self.assertLess(s.step(5, "r" * 9000) // 3 + 1500, 6500)
 
     def test_clip_maker_falls_back_when_the_agent_fails(self):

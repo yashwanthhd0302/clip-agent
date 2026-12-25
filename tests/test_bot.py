@@ -240,6 +240,24 @@ class Queue(unittest.TestCase):
         state = bot.progress()
         self.assertEqual((state["current"], state["done"], [v["id"] for v in state["scheduled"]]), ("", ["u3"], ["v1", "v2"]))
 
+    def test_ai_limit_keeps_the_same_campaign(self):
+        from datetime import datetime, timedelta, timezone
+        self.fill()
+        bot.send_next()
+        self.write("config.json", {"owner_timezone": "Asia/Kolkata"})
+        self.message(DRIVE, "Go")
+        with mock.patch.object(bot, "run_with_status", lambda e, s: "Groq's daily limit is used up. Minutes to wait: 15"):
+            bot.work()
+        self.sent.clear()
+        bot.send_next()
+        self.assertEqual((bot.progress()["current"], self.sent), ("u3", []))  # no new campaign
+        self.assertEqual(self.message(), [])  # not yet
+        state = bot.progress()
+        state["resume"] = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        bot.save(state)
+        self.assertEqual([j["campaign"] for j in self.message()], ["u3"])  # carries on without a word from the owner
+        self.assertEqual(self.message(), [])
+
     def test_closed_campaign_moves_on(self):
         self.fill()
         bot.send_next()
@@ -247,6 +265,28 @@ class Queue(unittest.TestCase):
         self.write("queue.json", {**q, "queue": q["queue"][1:]})
         bot.send_next()
         self.assertEqual(bot.progress()["current"], "u0")
+
+
+class Models(unittest.TestCase):
+    def test_switches_model_when_one_is_used_up(self):
+        import io
+        import urllib.error
+        used = []
+
+        def groq(req, timeout=0):
+            model = json.loads(req.data)["model"]
+            used.append(model)
+            if model != "c":
+                raise urllib.error.HTTPError("u", 429, "", {"retry-after": "7200" if model == "a" else "3600"}, io.BytesIO(b"daily"))
+            return io.BytesIO(json.dumps({"usage": {"total_tokens": 5}, "choices": [{"message": {"content": "{}"}}]}).encode())
+        cfg = {"ai_model": "a", "backup_models": ["b", "c"], "groq_requests_per_minute": 8, "groq_tokens_per_minute": 7500}
+        with mock.patch.object(mc.urllib.request, "urlopen", groq), mock.patch.dict(os.environ, {"GROQ_API_KEY": "x"}), \
+                mock.patch.dict(mc.SPENT, {}, clear=True), mock.patch.dict(mc.PACES, {}, clear=True):
+            self.assertEqual(mc.ask(cfg, "s", "u", {}), {})
+            self.assertEqual(mc.ask(cfg, "s", "u", {}), {})
+            self.assertEqual(used, ["a", "b", "c", "c"])
+            with self.assertRaisesRegex(SystemExit, "Minutes to wait: 61"):
+                mc.ask({**cfg, "backup_models": ["b"]}, "s", "u", {})
 
 
 class Pace(unittest.TestCase):

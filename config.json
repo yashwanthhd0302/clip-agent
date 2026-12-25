@@ -38,7 +38,6 @@
     "min_score_for_extra_clips": 60,
     "agent_turns": 7,
     "backup_models": [
-      "qwen/qwen3.8-27b",
       "openai/gpt-oss-20b"
     ]
   },

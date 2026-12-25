@@ -77,21 +77,22 @@ PACES = {}  # Groq counts every model separately
 SPENT = {}  # model: seconds until its daily allowance is back
 
 
-def ask(cfg, system, user, schema, images=(), tools=None, must=""):
-    """One question to the AI. With `schema` the answer has that shape. With `tools` it must pick one: (name, arguments); `must` names the only one allowed."""
+def ask(cfg, system, user, schema, images=(), tools=None):
+    """One question to the AI. With `schema` the answer has that shape. With `tools` it must pick one: (name, arguments)."""
     choices = [cfg["vision_model"]] if images else [cfg["ai_model"], *cfg.get("backup_models", [])]
     model = next((m for m in choices if m not in SPENT), None)
     if not model:
         sys.exit(f"Groq's daily limit is used up. Minutes to wait: {min(SPENT[m] for m in choices) // 60 + 1}")
-    pace = PACES.setdefault(model, Pace(cfg["groq_requests_per_minute"], cfg["groq_tokens_per_minute"]))
-    guess = len((system + user + json.dumps(schema or tools)).encode()) // 3 + (most := 1500 if images or tools else ANSWER_TOKENS) + 2100 * len(images)
+    pace = PACES.setdefault(model, Pace(
+        1 if images else cfg["groq_requests_per_minute"], cfg["groq_tokens_per_minute"]))  # the vision model may write only 1,000 tokens a minute
+    guess = len((system + user + json.dumps(schema or tools)).encode()) // 3 + (most := 900 if images else 1500 if tools else ANSWER_TOKENS) + 2100 * len(images)
     content = [{"type": "text", "text": user}] + [{"type": "image_url", "image_url": {
         "url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}} for i in images] if images else user
     body = json.dumps({
         "model": model, "temperature": 0.3,
         "max_completion_tokens": most, **({"reasoning_effort": "low" if tools else "medium"} if "gpt-oss" in model else {}),
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
-        **({"tools": tools, "tool_choice": {"type": "function", "function": {"name": must}} if must else "required", "parallel_tool_calls": False} if tools else
+        **({"tools": tools, "tool_choice": "required", "parallel_tool_calls": False} if tools else
            {"response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}}}),
     }).encode()
     for attempt in range(6):
@@ -117,7 +118,7 @@ def ask(cfg, system, user, schema, images=(), tools=None, must=""):
             if e.code == 429 and wait > 300:
                 print(f"{model} has used its daily allowance")
                 SPENT[model] = int(wait)
-                return ask(cfg, system, user, schema, images, tools, must)
+                return ask(cfg, system, user, schema, images, tools)
             if e.code not in (429, 500, 502, 503) or wait > 300 or attempt == 5:
                 sys.exit(f"Groq error {e.code}: {detail}")
             print(f"Groq asked us to wait {wait:.0f}s ({e.code}: {detail[:200]})")
