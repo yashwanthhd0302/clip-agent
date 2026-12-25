@@ -56,6 +56,8 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Three clips per campaign, spread over the day** at US morning, afternoon and evening, all in one niche. A second or third clip is only made if its moment scores well enough.
 - **Look:** hook on screen the whole time as plain white text on a darkened blurred background, no box. Captions of up to 3 words with the spoken word in yellow. The first frame carries the hook, so it works as the thumbnail.
 - **Moment:** YouTube's "most replayed" graph when a YouTube link is given and the lengths match. Otherwise the transcript. Without talking, the busiest stretches are shown to a vision model.
+- **Big files:** when the replay graph (or a typed `peak`) can be used, only a few minutes around each peak are fetched. The whole file is downloaded only if that isn't possible.
+- **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
 - **Private uploads:** the AI can misread rules, and a wrong public post can cost payouts or the account. Going public stays a human step for now.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
 - **No downloading from YouTube:** it is against YouTube's terms. Footage comes from the campaign's own links.

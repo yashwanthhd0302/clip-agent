@@ -72,6 +72,16 @@ class Clip(unittest.TestCase):
             got = [p[2]["idea"] for p in mc.choose(cfg, "v", mc.NO_RULES, "", 15, 58, 3, True)]
         self.assertEqual(got, ["a", "c"])
 
+    def test_only_replayed_parts(self):
+        from unittest import mock
+        picked = lambda a, b: ({"seconds": 150}, [], {"idea": "x"}, a, b, "why", "said")
+        parts = [("p0", 100, 60, "why"), ("p1", 130, 60, "why"), ("p2", 900, 60, "why")]
+        with mock.patch.object(mc, "replayed_parts", lambda *a: parts), \
+                mock.patch.object(mc, "choose", lambda *a, **k: iter([picked(40, 70)])), \
+                mock.patch.object(src, "save", side_effect=AssertionError("must not download everything")):
+            got = [(v, o + s) for v, o, _, _, _, s, *_ in mc.clips_from({}, {}, {}, "", 15, 58, 3, True, [])]
+        self.assertEqual(got, [("p0", 140), ("p1", 170), ("p2", 940)])
+
     def test_refusals_are_explained(self):
         self.assertIn("24 hours", src.why_refused("<p>Too many users have viewed or downloaded this file recently.</p>"))
         self.assertIn("private", src.why_refused("<p>You need access</p>"))
