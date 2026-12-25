@@ -1,12 +1,14 @@
 {
- "current": "https://contentrewards.com/c/campaigns/df1ae2b2-8847-4888-8246-d1cb16e24f13",
+ "current": "https://contentrewards.com/c/campaigns/deedd716-c906-4905-a830-cc48913e3c24",
  "done": [
   "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567",
-  "https://contentrewards.com/c/campaigns/ddb5cfa6-8262-486b-95e0-e92cca541eda",
-  "https://contentrewards.com/c/campaigns/deedd716-c906-4905-a830-cc48913e3c24"
+  "https://contentrewards.com/c/campaigns/ddb5cfa6-8262-486b-95e0-e92cca541eda"
  ],
  "told_empty": false,
- "link_messages": [],
+ "link_messages": [
+  78,
+  80
+ ],
  "parked": [
   {
    "url": "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567",
@@ -15,16 +17,8 @@
    ],
    "tries": 1,
    "until": "2026-12-26T08:26:05.873558+00:00"
-  },
-  {
-   "url": "https://contentrewards.com/c/campaigns/deedd716-c906-4905-a830-cc48913e3c24",
-   "link_messages": [
-    78,
-    80
-   ],
-   "tries": 1,
-   "until": "2026-12-26T10:04:58.841146+00:00"
   }
  ],
- "last_slot": "2026-12-26T00:00:00+00:00"
+ "last_slot": "2026-12-26T00:00:00+00:00",
+ "resume": "2026-12-25T09:16:05.437666+00:00"
 }
