@@ -1,0 +1,14 @@
+name: TEMP collect
+on:
+  push:
+    branches: [refine]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 check_campaigns.py
+      - run: python3 -c "import gzip,base64;b=base64.b64encode(gzip.compress(open('campaigns.json','rb').read())).decode();[print('DATA',b[i:i+4000]) for i in range(0,len(b),4000)]"
