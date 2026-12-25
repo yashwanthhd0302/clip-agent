@@ -23,3 +23,7 @@ Nothing is posted to YouTube by this step. Needs the `GROQ_API_KEY` secret.
 - The bot looks for replies about every 10 minutes (GitHub can be late), makes the clip and sends it back.
 
 Needs the `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` secrets. Links you send on Telegram are not printed in the public logs.
+
+## Step 4: YouTube
+
+Each clip that passes its checks is uploaded to your channel as **private**, with the title, description and paid promotion label filled in. The bot sends you the link to check it and make it public. Needs the three `YOUTUBE_` secrets.

@@ -615,7 +615,7 @@ def main():
         checks.append("This footage is silent, so add music the campaign allows")
     result = {"title": pick["title"][:100], "description": description, "hook": pick["hook"], "score": pick["score"],
               "source_start": round(start, 2), "source_end": round(end, 2), "campaign": page,
-              "problems": issues, "check_yourself": checks}
+              "problems": issues, "check_yourself": checks, "paid": bool(disclosure)}
     (OUT / "details.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     names = lambda group: ", ".join(cc.cell(i["name"] if i["video"] else f"{i['where']} ({i['name']})") for i in group[:4]) or "none"
     report = (f"# {'Clip ready' if not issues else 'Clip has problems'}\n\n**Title:** {cc.cell(result['title'])}\n\n"
