@@ -14,10 +14,10 @@ CFG = {"min_clip_seconds": 15, "max_clip_seconds": 50}
 class Clip(unittest.TestCase):
     def test_fit_uses_whole_lines(self):
         lines = [{"start": i * 6, "end": i * 6 + 5} for i in range(20)]
-        self.assertEqual(mc.fit(lines, 3, 3, 15, 50), (18, 35))
+        self.assertEqual(mc.fit(lines, 3, 3, 15, 50), (6, 23))
         a, b = mc.fit(lines, 0, 19, 15, 50)
         self.assertLessEqual(b - a, 50)
-        self.assertEqual(mc.fit(lines, 19, 19, 15, 50), (102, 119))
+        self.assertEqual(mc.fit(lines, 0, 0, 15, 50), (0, 17))
 
     def test_tighten_skips_filler_and_dead_air(self):
         words = [{"text": t, "start": i, "end": i + 0.5} for i, t in enumerate(["before.", "So,", "um", "nobody", "believed", "it.", "Next"])]

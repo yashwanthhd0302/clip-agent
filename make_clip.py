@@ -271,7 +271,7 @@ def pick_moments(cfg, lines, rules, brief, low, high):
 
 def pick_ending(cfg, idea, lines, first, last, low, high, peak=0):
     """A second look at the end only: stop where the payoff lands, not before it and not after it."""
-    ends = [i for i in range(first, len(lines)) if low <= lines[i]["end"] - lines[first]["start"] <= high
+    ends = [i for i in range(first, len(lines)) if min(low, 6) <= lines[i]["end"] - lines[first]["start"] <= high
             and lines[i]["end"] + 3 >= peak]
     if len(ends) < 2:
         return last
@@ -422,10 +422,10 @@ def fit(lines, first, last, low, high):
     while last > first and length(first, last) > high:
         last -= 1
     while length(first, last) < low:
-        if last + 1 < len(lines) and length(first, last + 1) <= high:
-            last += 1
-        elif first > 0 and length(first - 1, last) <= high:
+        if first > 0 and length(first - 1, last) <= high:  # lead-in first: running past the ending spoils it
             first -= 1
+        elif last + 1 < len(lines) and length(first, last + 1) <= high:
+            last += 1
         else:
             break
     return lines[first]["start"], lines[last]["end"]
