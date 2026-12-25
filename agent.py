@@ -69,7 +69,7 @@ class Scout:
     def __init__(self, cfg, items, links, message, campaign):
         self.cfg, self.items, self.campaign = cfg, items, campaign
         self.links = [{"url": u, "from": "the owner's message", "label": "", "folder": (n,), "opened": True} for n, u in enumerate(links)]
-        self.message, self.notes, self.done, self.youtube, self.times = message, "", [], [], []
+        self.message, self.notes, self.done, self.youtube, self.times, self.paper = message, "", [], [], [], ""
         for u in links:
             self.youtube += [u] if sources.YOUTUBE.match(u) else []
 
@@ -121,7 +121,8 @@ class Scout:
                 self.times.append(line.strip()[:110])
         raw, page = text.encode(), max(1, page)
         part = raw[(page - 1) * PAGE:page * PAGE].decode("utf-8", "ignore")
-        return f"{i['name']}, page {page} of {max(1, -(-len(raw) // PAGE))}:\n{part or '(nothing on this page)'}"
+        self.paper = f"{i['name']}, page {page} of {max(1, -(-len(raw) // PAGE))}:\n{part or '(nothing on this page)'}"
+        return self.paper
 
     def check_video(self, n, _):
         i = self.items[n]
@@ -139,7 +140,8 @@ class Scout:
         return mc.ask(self.cfg, PRACTICES, (
             f"Campaign: {about}\nOwner's message: {self.message[:500]}\n\nFiles:\n{self.table()}\n\nLinks:\n{links[:1800]}\n\n"
             f"Lines with times found in documents:\n{chr(10).join(self.times) or 'none'}\n\nYour notes: {cut(self.notes, 1000) or 'none'}\nSteps taken: {'; '.join(self.done) or 'none'}\nTurns left: {left}"
-            f"\n\nLast result:\n{cut(result, PAGE + 200)}"), None, tools=TOOLS, must="finish" if left == 1 else "")
+            f"\n\nLast result:\n{cut(result, PAGE + 200 if result == self.paper or not self.paper else 1200)}"
+            + (f"\n\nThe document you read last:\n{cut(self.paper, 2000)}" if self.paper and self.paper != result else "")), None, tools=TOOLS, must="finish" if left == 1 else "")
 
     def run(self):
         result = "You have not used a tool yet."
@@ -186,7 +188,11 @@ def explore(cfg, items, links, message, campaign):
         i = get(n)
         if i and i["video"] and i not in examples and i not in footage:
             footage.append(i)
-    rest = [i for i in items if i["video"] and i not in examples and i not in footage]
+    # Never cut something that calls itself a sample, whatever the AI says. Videos it didn't judge are used only if it chose none.
+    sample = lambda i: re.search(r"\bexamples?\b|inspiration|\bwinning\b|\btop clips?\b|\bsamples?\b|\breference clips?\b", i["name"] + " " + i["where"], re.I)
+    examples += [i for i in items if i["video"] and i not in examples and sample(i)]
+    footage = [i for i in footage if i not in examples]
+    rest = [] if footage else [i for i in items if i["video"] and i not in examples]
     mark = get(plan.get("watermark"))
     for m in listed("moments"):
         i, time = (get(m.get("file")), str(m.get("time", "")).strip()) if isinstance(m, dict) else (None, "")

@@ -75,6 +75,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 
 ## Not proven yet
 
+- The agent has been tried on a made-up campaign (footage links, sample clip, recommended moments and watermark hidden in one document) and got it right. It has not finished a real campaign yet.
 - The first real campaign (Wellwithall, 25 December 2026) produced three clips from a Google Drive link in under five minutes. None has been approved or paid yet.
 - Automatic publishing has only been tested offline. Google may keep uploads from an app it hasn't reviewed private; the bot checks and says so.
 - YouTube can block the "most replayed" graph at any time. The clip is then made from the transcript.
