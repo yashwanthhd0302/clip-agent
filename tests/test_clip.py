@@ -100,9 +100,30 @@ class Clip(unittest.TestCase):
 
     def test_sorting_is_checked(self):
         items = [src.item("rules", "guidelines", text="Do this"), src.item("a.mp4", "all"), src.item("ex.mp4", "examples"), src.item("logo.png", "all")]
-        rules, footage, examples = src.sort_items(items, {"footage": [0, 3, 1, 99], "examples": [2]})
-        self.assertEqual([i["name"] for i in rules + footage + examples], ["rules", "a.mp4", "ex.mp4"])
-        self.assertEqual([i["name"] for i in src.sort_items(items, {"footage": [], "examples": [2]})[1]], ["a.mp4"])
+        footage, examples = src.sort_items(items, {"footage": [0, 3, 1, 99], "examples": [2]})
+        self.assertEqual([i["name"] for i in footage + examples], ["a.mp4", "ex.mp4"])
+        self.assertEqual([i["name"] for i in src.sort_items(items, {"footage": [], "examples": [2]})[0]], ["a.mp4"])
+
+    def test_library_with_a_folder_per_person(self):
+        from unittest import mock
+        doc = "application/vnd.google-apps.document"
+        files = [("1", "START HERE - how to use this library", doc, ()), ("2", "Danny Dunk - START HERE", doc, ("Danny",)),
+                 ("3", "Danny Dunk TRANSCRIPT", doc, ("Danny",)), ("4", "Danny Dunk full episode", "video/mp4", ("Danny",)),
+                 ("5", "GZ - START HERE", doc, ("GZ",)), ("6", "GZ v1.0 master", "video/quicktime", ("GZ",)), ("7", "Watermark", "image/png", ())]
+        with mock.patch.object(src, "list_folder", lambda k: files):
+            items = src.open_link("https://drive.google.com/drive/folders/abcdefghijklmnop", "all", 0)
+        self.assertEqual([i["id"] for i in items if i["video"]], ["4", "6"])  # by file type, not by name
+        danny = next(i for i in items if i["id"] == "4")
+        self.assertEqual([i["id"] for i in items if i["document"] and src.belongs(i, danny)], ["1", "2"])  # no transcript, not GZ's
+        asked = []
+        rules = {**mc.NO_RULES, "brand": "The Gap King", "watermark": "required"}
+        with mock.patch.object(src, "google_doc", lambda k: f"doc {k}"), mock.patch.dict(os.environ, {"EXTRA_RULES": ""}), \
+                mock.patch.object(mc, "read_rules", lambda c, p, extra: asked.append(extra) or rules), \
+                mock.patch.object(src, "drive_file", side_effect=src.Unreadable("it is private")):
+            plan = mc.plan_for({**CFG, "clips_per_campaign": 3}, None, items, danny, [], {})
+        self.assertEqual(asked, ["doc 1\n\ndoc 2"])
+        self.assertTrue(any("watermark" in h for h in plan["hold"]))
+        self.assertEqual(plan["disclosure"], "Paid partnership with The Gap King")
 
 
 if __name__ == "__main__":

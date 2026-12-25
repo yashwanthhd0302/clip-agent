@@ -14,12 +14,17 @@ DRIVE = "https://drive.google.com/file/d/abc/view"
 
 
 class Bot(unittest.TestCase):
+    def test_rules_are_not_commands(self):
+        self.assertEqual([bot.command_in(t) for t in ("Stop", "skip this one", "/Go", "Stop scrolling hooks work best here", "Google")],
+                         ["stop", "skip", "go", "", ""])
+
     def test_reads_reply(self):
         j = bot.read_request({"message_id": 5, "text": DRIVE + "\nNo swearing", "reply_to_message": {"text": "Demo\n" + PAGE}})
         self.assertEqual((j["campaign"], j["links"], j["rules"]), (PAGE, [DRIVE], "No swearing"))
         j = bot.read_request({"message_id": 5, "text": f"{PAGE} https://youtu.be/abc {DRIVE} peak 12:34, 1:02:03\nTag @x at 5:30"})
         self.assertEqual((j["links"], j["youtube"], j["peaks"], j["rules"]), ([DRIVE], "https://youtu.be/abc", "12:34, 1:02:03", "Tag @x at 5:30"))
-        self.assertIsNone(bot.read_request({"message_id": 5, "text": PAGE + " https://youtu.be/abc"}))
+        self.assertEqual(bot.read_request({"message_id": 5, "text": PAGE + " https://youtu.be/abc"})["links"], [])
+        self.assertEqual(bot.read_request({"message_id": 5, "text": f"{PAGE} {DRIVE} tag https://www.instagram.com/brand"})["links"], [DRIVE])
         self.assertIsNone(bot.read_request({"message_id": 5, "text": "hi"}))
         self.assertEqual(bot.read_request({"message_id": 5, "text": DRIVE}), "which")
         j = bot.read_request({"message_id": 5, "text": f"Rules {DRIVE}1\nAll content", "reply_to_message": {"text": PAGE},
@@ -57,6 +62,7 @@ class Queue(unittest.TestCase):
         os.chdir(self.dir.name)
         self.sent = []
         self.updates = []
+        self.old = {}
         for p in (mock.patch.object(bot, "say", lambda t, **k: self.sent.append(t)),
                   mock.patch.object(bot, "call", lambda m, **k: self.updates),
                   mock.patch.dict(os.environ, {"TELEGRAM_CHAT_ID": "42"})):
@@ -73,8 +79,13 @@ class Queue(unittest.TestCase):
             json.dump(data, f)
 
     def message(self, *texts):
-        self.updates = [{"update_id": i, "message": {"message_id": i, "chat": {"id": 42}, "text": t}} for i, t in enumerate(texts)]
-        bot.fetch()
+        """Send messages. The bot can read them back later, as it does by forwarding."""
+        base = max(self.old, default=0) + 1
+        for i, t in enumerate(texts):
+            self.old[base + i] = {"message_id": base + i, "chat": {"id": 42}, "text": t}
+        ups = [{"update_id": i, "message": self.old[i]} for i in range(base, base + len(texts))]
+        with mock.patch.object(bot, "call", lambda m, **k: self.old[k["message_id"]] if m == "forwardMessage" else ups):
+            bot.fetch()
         with open("jobs.json") as f:
             return json.load(f)
 
@@ -95,7 +106,8 @@ class Queue(unittest.TestCase):
         bot.send_next()
         self.assertEqual(len(self.sent), 1)  # it waits for an answer
         self.assertIn("u3", self.sent[0])
-        jobs = self.message(DRIVE + "1", DRIVE + "2")  # no reply needed, and two messages are one job
+        self.assertEqual(self.message(DRIVE + "1"), [])  # it waits for Go
+        jobs = self.message(DRIVE + "2", "go")
         self.assertEqual([(j["campaign"], j["links"]) for j in jobs], [("u3", [DRIVE + "1", DRIVE + "2"])])
         bot.send_next()
         self.assertEqual(bot.progress()["current"], "u3")  # not finished until the clip is made
@@ -109,28 +121,24 @@ class Queue(unittest.TestCase):
         bot.send_next()
         self.assertEqual(sum("all the good campaigns" in t for t in self.sent), 1)
 
-    def test_plain_retry(self):
+    def test_collects_until_go(self):
         self.fill()
         bot.send_next()
-        self.message(DRIVE)
-        self.assertEqual(bot.progress()["link_messages"], [0])
-        old = {"message_id": 50, "chat": {"id": 42}, "text": DRIVE}
-        again = [{"update_id": 9, "message": {"message_id": 7, "chat": {"id": 42}, "text": "Retry"}}]
-        with mock.patch.object(bot, "call", lambda m, **k: old if m == "forwardMessage" else again):
-            bot.fetch()
-        with open("jobs.json") as f:
-            self.assertEqual([(j["campaign"], j["links"]) for j in json.load(f)], [("u3", [DRIVE])])
+        self.assertEqual(self.message(DRIVE), [])
+        self.assertEqual(self.message("Brief: clips must feel honest and hopeful.", "Content requirements: never mention prices at all."), [])
+        self.assertIn("3 messages", self.sent[-1])
+        jobs = self.message("Go")
+        self.assertEqual([(j["campaign"], j["links"]) for j in jobs], [("u3", [DRIVE])])
+        self.assertIn("honest", jobs[0]["rules"])
+        self.assertIn("never mention prices", jobs[0]["rules"])
+        self.assertEqual(len(self.message("Retry")), 1)
+        self.message("Clear")
+        self.assertEqual(self.message("Go"), [])
+        self.assertEqual(self.message("Brief: only text and no footage link here."), [])
+        self.assertEqual(self.message("go"), [])
+        self.assertIn("no footage link", self.sent[-1])
         self.message("skip")
         self.assertEqual(bot.progress()["link_messages"], [])
-
-    def test_status_board(self):
-        with open("make_clip.py", "w") as f:
-            f.write("import sys, time, pathlib\npathlib.Path('status.txt').write_text('Listening')\ntime.sleep(4)\nsys.exit('it is private')")
-        seen = []
-        with mock.patch.object(bot, "say", lambda t, **k: {"message_id": 1}), mock.patch.object(bot, "call", lambda m, **k: seen.append(k["text"])):
-            self.assertEqual(bot.run_with_status(dict(os.environ)), "it is private")
-        self.assertTrue(any("Listening" in t for t in seen))
-        self.assertIn("Stopped", seen[-1])
 
     def test_parked_campaign_comes_back(self):
         from datetime import datetime, timedelta, timezone
@@ -154,6 +162,22 @@ class Queue(unittest.TestCase):
         self.assertTrue(bot.park(state, "u3") and bot.park(state, "u3"))
         self.assertFalse(bot.park(state, "u3"))  # gives up after three tries
         self.assertEqual(state["current"], "u0")
+
+    def test_stop_while_running(self):
+        with open("make_clip.py", "w") as f:
+            f.write("import time; time.sleep(60)")
+        stop = [{"update_id": 8, "message": {"message_id": 8, "chat": {"id": 42}, "text": "stop"}}]
+        with mock.patch.object(bot, "call", lambda m, **k: stop if m == "getUpdates" else None):
+            self.assertEqual(bot.run_with_status(dict(os.environ), bot.progress()), "stopped")
+        self.sent.clear()
+        self.updates = stop
+        bot.fetch()  # the same Stop must not be answered twice
+        self.assertEqual(self.sent, [])
+
+    def test_stop_cancels_links_sent_before_it(self):
+        self.fill()
+        bot.send_next()
+        self.assertEqual(self.message(DRIVE, "Go", "Stop"), [])
 
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
@@ -194,9 +218,9 @@ class Queue(unittest.TestCase):
         bot.send_next()
         cfg = {"post_times_us_eastern": ["08:00", "13:00"], "hours_to_check": 3, "auto_schedule": True, "owner_timezone": "Asia/Kolkata"}
         self.write("config.json", cfg)
-        self.message(DRIVE)
+        self.message(DRIVE, "Go")
 
-        def maker(env):
+        def maker(env, state):
             for n in "12":
                 os.makedirs(f"out/{n}")
                 self.write(f"out/{n}/details.json", {"title": "t", "hook": "h", "problems": [], "hold": []})

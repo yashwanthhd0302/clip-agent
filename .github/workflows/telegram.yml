@@ -18,5 +18,17 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
           pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
-          export VIDEO_URL="https://raw.githubusercontent.com/yashwanthhd0302/clip-agent/telegram-test/testrules.txt https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_Web_01.mp4" PEAKS="0:35, 1:45, 3:10"
-          python make_clip.py; cat out/1/details.json
+          python - <<'P'
+          import sources, collections
+          r = sources.open_link("https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl", "lib", 0)
+          print("LIST", len(r), collections.Counter(i["mime"] for i in r).most_common(5)); print("LIST", [(i["name"], i["folder"]) for i in r][:4])
+          P
+          ffmpeg -v error -f lavfi -i color=red:s=300x100:d=1 -frames:v 1 wm.png
+          python - <<'P'
+          import os, make_clip as mc, sources
+          from pathlib import Path
+          v = sources.save({"id": "", "name": "a.mp4", "url": "https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_01.mp4"}, Path("source"))
+          Path("out").mkdir(exist_ok=True); Path("out/captions.ass").write_text(mc.subtitles([], 20, 24, "Hook here", "Paid partnership with X", "", "@handle"))
+          mc.render(v, 20, 24, "a.mp4", True, "wm.png"); mc.render(v, 20, 24, "b.mp4"); print("LIST", mc.probe("a.mp4"), mc.probe("b.mp4"))
+          P
+          for x in a b; do ffmpeg -v error -y -ss 2 -i $x.mp4 -frames:v 1 -vf scale=300:-1 $x.jpg; done; ffmpeg -v error -y -i a.jpg -i b.jpg -filter_complex hstack p.jpg; echo "IMG $(base64 -w0 p.jpg)"
