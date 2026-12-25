@@ -72,9 +72,9 @@ class Clip(unittest.TestCase):
 
     def test_sorting_is_checked(self):
         items = [src.item("rules", "guidelines", text="Do this"), src.item("a.mp4", "all"), src.item("ex.mp4", "examples"), src.item("logo.png", "all")]
-        rules, footage, examples = src.sort_items(items, {"footage": [0, 3, 1, 99], "examples": [2], "unrelated": []})
+        rules, footage, examples = src.sort_items(items, {"footage": [0, 3, 1, 99], "examples": [2]})
         self.assertEqual([i["name"] for i in rules + footage + examples], ["rules", "a.mp4", "ex.mp4"])
-        self.assertEqual([i["name"] for i in src.sort_items(items, {"footage": [], "examples": [2], "unrelated": [0]})[1]], ["a.mp4"])
+        self.assertEqual([i["name"] for i in src.sort_items(items, {"footage": [], "examples": [2]})[1]], ["a.mp4"])
 
 
 if __name__ == "__main__":
