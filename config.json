@@ -27,7 +27,7 @@
   "clip": {
     "ai_model": "openai/gpt-oss-120b",
     "speech_model": "small",
-    "min_clip_seconds": 20,
+    "min_clip_seconds": 15,
     "max_clip_seconds": 58,
     "max_ai_windows": 6,
     "groq_requests_per_minute": 8,

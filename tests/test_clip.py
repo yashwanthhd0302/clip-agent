@@ -33,6 +33,11 @@ class Clip(unittest.TestCase):
         with mock.patch.object(mc, "ask", lambda *a: {"finish": "x", "last_line": 19}):
             self.assertEqual(mc.pick_ending(CFG, lines, 1, 3, 20, 58), 3)
 
+    def test_peaks(self):
+        heat = [{"start_time": i * 10, "end_time": i * 10 + 10, "value": v} for i, v in enumerate([1, .1, .2, .9, .8, .1, .1, .1, .1, .1, .1, .7])]
+        self.assertEqual(mc.top_peaks(heat, 120, 2), [35, 115])
+        self.assertEqual(mc.most_replayed(600, "1:05, 20:00", ""), ([65], "the times you gave"))
+
     def test_limits(self):
         self.assertEqual(mc.limits(CFG, R), (15, 50))
         self.assertEqual(mc.limits(CFG, {**R, "min_seconds": 61}), (61, 81))

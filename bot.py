@@ -21,9 +21,11 @@ import check_campaigns as cc
 
 PAGE = re.compile(re.escape(cc.SITE) + r"/c/campaigns/[0-9a-f-]{36}")
 LINK = re.compile(r"https://\S+")
+YOUTUBE = re.compile(r"https://(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)/")
 SEEN, JOBS = Path("state/seen.json"), Path("jobs.json")
 HELP = ("To get a clip: join a campaign, then reply to its message here with the footage link (Google Drive or a direct "
-        "file). Put any rules you saw after joining under the link.")
+        "file). If the video is also on YouTube, open it, find the highest point of the replay graph and add it like this: "
+        "peak 12:34. Put any rules you saw after joining under that.")
 
 
 def call(method, file=None, **data):
@@ -83,11 +85,15 @@ def read_request(message):
     """A job from one message, or None if it isn't asking for a clip."""
     text, parent = message.get("text", ""), message.get("reply_to_message", {}).get("text", "")
     page = PAGE.search(text) or PAGE.search(parent)
-    video = next((u for u in LINK.findall(text) if not u.startswith(cc.SITE)), None)
+    links = [u for u in LINK.findall(text) if not u.startswith(cc.SITE)]
+    youtube = next((u for u in links if YOUTUBE.match(u)), "")
+    video = next((u for u in links if not YOUTUBE.match(u)), None)
+    peak = re.search(r"\bpeaks?\b:?((?:[\s,]+(?:and\s+)?\d+(?::\d\d)+)+)", text, re.I)
     if not (page and video):
         return None
-    return {"campaign": page.group(0), "video": video, "message": message["message_id"],
-            "rules": text.replace(video, "").replace(page.group(0), "").strip()}
+    return {"campaign": page.group(0), "video": video, "message": message["message_id"], "youtube": youtube,
+            "peaks": peak.group(1).strip() if peak else "",
+            "rules": LINK.sub("", text.replace(peak.group(0), "") if peak else text).strip()}
 
 
 def fetch():
@@ -125,7 +131,8 @@ def work():
             subprocess.run(["rm", "-rf", folder], check=True)
         # The clip maker gets no Telegram keys, and its output stays out of the public log.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_"))}
-        env |= {"VIDEO_URL": job["video"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"]}
+        env |= {"VIDEO_URL": job["video"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"],
+                "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
         p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
         reply = {}
         print('TEMPOUT', p.stdout[-3500:], p.stderr[-800:])
