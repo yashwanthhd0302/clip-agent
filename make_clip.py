@@ -1,7 +1,7 @@
 """Turn long videos into a few vertical, captioned clips for a campaign, each from a different moment.
 
 Plain code does the downloading, cutting, captions and final checks.
-AI (Groq) sorts the links, reads the campaign's rules, picks the moment, and
+An AI agent (agent.py) explores the campaign's files. AI (Groq) also reads the campaign's rules, picks the moment, and
 writes the hook, title and description. Nothing is posted from here.
 
 Settings come from the environment: VIDEO_URL (one or more links), CAMPAIGN_URL, EXTRA_RULES, GROQ_API_KEY.
@@ -202,7 +202,7 @@ def most_replayed(seconds, typed, youtube):
     """Peak times: the ones the person typed, or YouTube's replay graph if it lets us read it."""
     peaks = [clock(t) for t in re.findall(r"\d+(?::\d\d)+", typed)]
     if peaks:
-        return [p for p in peaks if p < seconds], "the times you gave"
+        return [p for p in peaks if p < seconds], os.environ.get("PEAKS_FROM", "the times you gave")
     if not youtube:
         return [], "the transcript only"
     notes = []
@@ -637,8 +637,7 @@ def replayed_parts(cfg, f, high):
         return []
 
 
-def gather(cfg, links, message):
-    """Open every link. Returns all files, the videos to cut (best first), example clips, and what went wrong."""
+def open_all(links, message):
     items, trouble = [], []
     for number, url in enumerate(links):
         note = next((ln for ln in message.splitlines() if url in ln), "").replace(url, "").strip(" :-")
@@ -646,6 +645,12 @@ def gather(cfg, links, message):
             items += sources.open_link(url, note, number)
         except Exception as e:
             trouble.append(f"I couldn't open {note or 'one of the links'}: {e if isinstance(e, sources.Unreadable) else 'it is private, empty or not supported'}")
+    return items, trouble
+
+
+def gather(cfg, links, message):
+    """Without the agent. Returns all files, the videos to cut (best first), example clips, and what went wrong."""
+    items, trouble = open_all(links, message)
     videos = sum(i["video"] for i in items)
     print(f"Found {len(items)} files, {videos} videos")
     if not videos:
@@ -656,7 +661,28 @@ def gather(cfg, links, message):
     return items, footage, examples, trouble
 
 
-def plan_for(cfg, campaign, items, f, trouble, known={}):
+def investigate(cfg, links, message, campaign):
+    """Let the agent explore. If it fails for any reason, the simple way still works."""
+    import agent
+    items, trouble = open_all(links, message)
+    if len(items) == 1 and items[0]["video"]:
+        return {"items": items, "footage": items, "examples": [], "trouble": trouble}
+    try:
+        plan = agent.explore(cfg, items, links, message, campaign)
+    except (SystemExit, ValueError, KeyError, TypeError) as e:
+        if "daily limit" in str(e):
+            raise
+        print("The agent gave up:", type(e).__name__, str(e)[:200])
+        items, footage, examples, trouble = gather(cfg, links, message)
+        return {"items": items, "footage": footage, "examples": examples, "trouble": trouble}
+    if not plan["footage"]:
+        names = ", ".join(i["name"] for i in items if i["name"])[:300]
+        sys.exit("I found no video to cut. " + (plan["blocker"] + " " if plan["blocker"] else "") + (f"I saw: {names}. " if names else "")
+                 + " ".join(trouble))
+    return {"items": items, "trouble": trouble, **plan}
+
+
+def plan_for(cfg, campaign, items, f, trouble, known={}, mark=None):
     """The rules for one video: the campaign page, what the owner pasted, and the documents that belong to it.
     In a library with a folder per person, one person's rules must not end up on another's clip."""
     papers = [i for i in items if i["document"] and sources.belongs(i, f)]
@@ -680,8 +706,8 @@ def plan_for(cfg, campaign, items, f, trouble, known={}):
         hold.append("This campaign has requirements you only see after joining, and you didn't paste them.")
     if not (campaign or extra):
         hold.append("There were no rules to check against.")
-    mark = next((i for i in items if i["image"] and re.search(r"watermark|logo", i["name"] + i["where"], re.I)
-                 and sources.belongs(i, f)), None) if rules["watermark"] != "none" else None
+    mark = (mark or next((i for i in items if i["image"] and re.search(r"watermark|logo", i["name"] + i["where"], re.I)
+                 and sources.belongs(i, f)), None)) if rules["watermark"] != "none" else None
     picture = None
     if mark:
         try:
@@ -740,8 +766,13 @@ def main():
     if any(re.match(r"https?://(?:[\w-]+\.)?(?:youtube\.com|youtu\.be)/", u) for u in links):
         sys.exit("YouTube doesn't allow downloads. Use the campaign's own file or Google Drive link.")
     status("Opening your links")
-    items, footage, examples, trouble = gather(cfg, links, os.environ.get("MESSAGE", ""))
-    brief = f"{campaign['title']}\n{campaign['own_text'][:900]}" if campaign else ""
+    found = investigate(cfg, links, os.environ.get("MESSAGE", ""), campaign)
+    items, footage, examples, trouble = (found[k] for k in ("items", "footage", "examples", "trouble"))
+    brief = f"{campaign['title']}\n{campaign['own_text'][:700]}" if campaign else ""
+    if found.get("wishes"):
+        brief += f"\nWhat the campaign wants: {found['wishes']}"
+    typed_peaks = os.environ.get("PEAKS", "")
+    os.environ["YOUTUBE_URL"] = " ".join(dict.fromkeys(os.environ.get("YOUTUBE_URL", "").split() + found.get("youtube", [])))
     opening = list(trouble)  # links that didn't open: their rules may be missing
 
     made, good, silent, report, used, plans = 0, 0, False, "", [], []
@@ -749,7 +780,9 @@ def main():
         if made >= cfg["clips_per_campaign"]:
             break
         try:
-            plan = plan_for(cfg, campaign, items, f, opening)
+            plan = plan_for(cfg, campaign, items, f, opening, mark=found.get("watermark"))
+            os.environ["PEAKS"] = typed_peaks or " ".join(f.get("moments", []))
+            os.environ["PEAKS_FROM"] = "the times you gave" if typed_peaks else "a moment the campaign recommends"
             rules, hold, disclosure, (low, high) = plan["rules"], plan["hold"], plan["disclosure"], plan["limits"]
             if not rules["clip_only"]:
                 trouble.append("the campaign wants more than a clip: " + rules["why_not"])
@@ -798,6 +831,7 @@ def main():
     names = lambda group: ", ".join(cc.cell(i["name"] if i["video"] else f"{i['where']} ({i['name']})") for i in group[:4]) or "none"
     summary = (f"# {made} clip{'s' if made > 1 else ''} made\n\n"
                f"**Rules read from:** {'the campaign page; ' if campaign else ''}files: {names(documents)}\n\n"
+               + (f"**What the campaign wants:** {cc.cell(found['wishes'])}\n\n" if found.get("wishes") else "") +
                f"**Watermark added:** {', '.join(cc.cell(m) for m in marks if m) or 'none'}\n\n"
                f"**Skipped as examples:** {names(examples)}\n"
                + "".join(f"\n- Check yourself: {cc.cell(x)}" for x in checks) + "\n")

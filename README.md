@@ -23,6 +23,7 @@ If Google pauses a file because too many people downloaded it, the bot sets that
 | Score what's left against the owner's taste, save the list | `bot.py queue` | AI |
 | Talk on Telegram | `bot.py fetch`, `work`, `next` | Code |
 | Open links, list Drive folders, read rule documents | `sources.py` | Code; AI tells footage from example clips |
+| Explore what the campaign handed out: open links, read documents, follow links inside them, check videos, choose the footage | `agent.py` | AI agent with tools; code checks its plan |
 | Read the rules, pick the moment, choose the ending, write hook, title, description | `make_clip.py` | AI, then code checks the result |
 | Transcribe, cut, make vertical, burn in captions | `make_clip.py` (faster-whisper, ffmpeg) | Code |
 | Upload | `youtube.py` | Code |
@@ -61,6 +62,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
 - **Automatic publishing**, chosen by the owner after checking the first real clips. The bot leaves a clip private if a link couldn't be opened, the campaign has requirements hidden until you join and none were pasted, the rules were too long to read, or there were no rules. Set `auto_schedule` to `false` to turn it off.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
+- **The agent** (`agent.py`) decides step by step, up to `agent_turns` steps. What it knows about how campaigns work is in `PRACTICES`; add to that text when a new kind of campaign appears. It can't drop rules, publish, or open ordinary websites. If it fails, the simpler fixed way is used.
 - **Campaign libraries:** Drive folders are read with all their subfolders. A document only counts for videos in its own folder or below it, so one person's rules never land on another's clip. Transcripts are not rules.
 - **Watermarks:** when the rules mention one, the campaign's image (a file named watermark or logo) or text is put at the top right of the picture. If it is required and missing, the clip stays private.
 - **No downloading from YouTube:** it is against YouTube's terms. Footage comes from the campaign's own links.
