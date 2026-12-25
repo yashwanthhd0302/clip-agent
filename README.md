@@ -8,12 +8,12 @@ Finds paid clipping campaigns on [Content Rewards](https://contentrewards.com), 
 
 1. The Telegram bot sends **one** campaign.
 2. Join it on Content Rewards. This can't be automated.
-3. Send the bot **all** the links the campaign gives, and paste the text shown there under them (Brief, Content requirements, Creator requirements). Text sent later is added to the links sent before. If the video is also on YouTube, add that link too, or the best moment, like `peak 12:34`.
+3. Send the bot **all** the links the campaign gives, and the text shown there (Brief, Content requirements, Creator requirements), in as many messages as you like. Then send `Go`. If the video is also on YouTube, add that link too, or the best moment, like `peak 12:34`.
 4. The bot makes up to three clips from different moments and uploads them to YouTube. Each one is set to go public by itself, at least three hours later.
 5. Watch each clip before its time, along with the "Check yourself" points. To stop one, set it to Private or delete it in YouTube Studio.
 6. When a clip is public, the bot sends its link. Submit it on the campaign page.
 
-If Google pauses a file because too many people downloaded it, the bot sets that campaign aside, moves on, and tries again by itself after about a day, up to three times. For other failures, send `Retry`. Send `Stop` to stop a job that is running, and `Status` to see which campaign is waiting. While clips are being made, one Telegram message keeps showing the current step. Send `Skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
+If Google pauses a file because too many people downloaded it, the bot sets that campaign aside, moves on, and tries again by itself after about a day, up to three times. Commands: `Go` starts (or starts again) with everything sent so far, `Stop` stops a running job and keeps what you sent, `Clear` forgets what you sent, `Skip` passes on the campaign, `Status` shows what is waiting. While clips are being made, one Telegram message keeps showing the current step. The next campaign comes after a clip is made or a campaign is skipped. The bot looks for messages about every 5 minutes. To hurry it, open Actions > Telegram clips > Run workflow.
 
 ## How it works
 
