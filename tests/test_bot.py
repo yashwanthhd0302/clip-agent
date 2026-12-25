@@ -26,6 +26,11 @@ class Bot(unittest.TestCase):
                               "entities": [{"type": "text_link", "url": DRIVE + "2"}, {"type": "bold"}]})
         self.assertEqual(j["links"], [DRIVE + "1", DRIVE + "2"])
 
+    def test_retry_reuses_old_links(self):
+        j = bot.read_request({"message_id": 9, "text": "Retry", "reply_to_message": {"message_id": 5, "text": DRIVE}}, "u1")
+        self.assertEqual((j["links"], j["message"], j["campaign"]), ([DRIVE], 9, "u1"))
+        self.assertIsNone(bot.read_request({"message_id": 9, "text": "retry"}, "u1"))
+
     def test_ignores_strangers(self):
         sent = []
         text = PAGE + " " + DRIVE

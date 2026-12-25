@@ -346,7 +346,7 @@ def liveliest(video, seconds, length, has_sound, peaks=(), count=2):
     total = numpy.convolve(score, numpy.ones(int(length)), "valid")
     starts = []
     for i in numpy.argsort(-total):
-        if all(abs(int(i) - s) >= length * 0.7 for s in starts):
+        if all(abs(int(i) - s) >= length for s in starts):
             starts.append(int(i))
         if len(starts) == count:
             break
@@ -590,7 +590,8 @@ def gather(cfg, links, message):
         except Exception as e:
             trouble.append(f"I couldn't open {note or 'one of the links'}: {e if isinstance(e, sources.Unreadable) else 'it is private, empty or not supported'}")
     if not any(i["video"] for i in items):
-        sys.exit("I found no video behind those links. " + " ".join(trouble))
+        seen = ", ".join(i["name"] for i in items if i["name"])[:300]
+        sys.exit("I found no video behind those links. " + (f"I only saw: {seen}. " if seen else "") + " ".join(trouble))
     print(f"Found {len(items)} files, {sum(i['video'] for i in items)} videos")
     rules, footage, examples = sort_links(cfg, items, message) if len(items) > 1 else ([], items, [])
     return rules, footage, examples, trouble
@@ -654,7 +655,10 @@ def main():
         except sources.Unreadable as e:
             trouble.append(f"I couldn't use {f['name']}: {e}")
         except OSError:
-            trouble.append(f"I couldn't use {f['name']}: it is too big or the download broke")
+            trouble.append(f"I couldn't use {f['name']}: the download broke")
+        except (ValueError, KeyError, RuntimeError) as e:  # one odd file shouldn't stop the others
+            print(f"{type(e).__name__}: {e}")
+            trouble.append(f"I couldn't use {f['name']}: something in it confused me")
     if not made:
         sys.exit("None of the videos worked. " + " ".join(trouble))
 

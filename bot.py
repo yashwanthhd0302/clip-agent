@@ -157,7 +157,10 @@ def send_next():
 def read_request(message, current=""):
     """A job from one message, "which" if it has links but no campaign, or None.
     Without a campaign link or a reply to one, it is about the campaign sent last."""
-    text, parent = message.get("text", ""), message.get("reply_to_message", {}).get("text", "")
+    text, older = message.get("text", ""), message.get("reply_to_message", {})
+    if re.match(r"/?retry\b", text.strip(), re.I) and LINK.search(older.get("text", "")):
+        return read_request({**older, "message_id": message["message_id"]}, current)
+    parent = older.get("text", "")
     hidden = [e["url"] for e in message.get("entities", []) if e.get("type") == "text_link"]  # links behind words
     page = PAGE.search(text) or PAGE.search(parent)
     links = list(dict.fromkeys(u.rstrip(".,)") for u in LINK.findall(text) + hidden if not u.startswith(cc.SITE)))
@@ -273,7 +276,9 @@ def work():
         if not clips:
             failed += 1
             last = [x for x in p.stderr.strip().splitlines() if x.strip()][-1:] or ["unknown reason"]
-            say("I couldn't make a clip: " + last[0] + "\n\nSend the links again to retry, or send: skip", **reply)
+            say("I couldn't make a clip: " + last[0] + "\n\nTo try again, reply to your message with the links and write: retry. "
+                "Or send: skip", **reply)
+            print("Failed:", LINK.sub("", last[0])[:45])  # the log is public, so only the start
             continue
         state = progress()
         for folder in clips:

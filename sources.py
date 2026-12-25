@@ -5,16 +5,16 @@ checks its answer: footage must be a video, and rules must have readable text.
 """
 import io
 import re
+import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
 
-VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv"}
+VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv", ".avi", ".mxf", ".mts", ".m2ts", ".wmv", ".mpg", ".mpeg", ".3gp"}
 TEXT_TYPES = {".txt", ".md", ".pdf", ".docx", ".csv", ""}  # no ending: usually a Google Doc
 AGENT = "Mozilla/5.0 (compatible; clip-agent/0.1)"
-MAX_FILE = 4 << 30
 
 
 class Unreadable(Exception):
@@ -67,7 +67,8 @@ def read_file(i):
         return i
     try:
         if Path(i["name"]).suffix:
-            i["text"] = to_text(get(f"https://drive.google.com/uc?export=download&id={i['id']}"), i["name"]).strip()
+            with drive_file(i["id"]) as r:
+                i["text"] = to_text(r.read(20 << 20), i["name"]).strip()
         else:
             i["text"] = google_doc(i["id"]).strip()
     except Exception:  # an image, a shortcut or a private file: it stays a name only
@@ -110,24 +111,55 @@ def open_link(url, note=""):
     return [item(name or host, where, url=url, text=text)]
 
 
+def why_refused(page):
+    """Google answers with a web page instead of the file. Say what it means."""
+    text = re.sub(r"\s+", " ", re.sub(r"(?s)<(script|style).*?</\1>|<[^>]+>", " ", page))
+    if re.search(r"too many users|quota|download limit|try .{0,20}again later", text, re.I):
+        return "Google says too many people downloaded it today. Try again in about 24 hours"
+    if re.search(r"sign in|need access|request access|permission", text, re.I):
+        return "it is private. The campaign has to share it with anyone who has the link"
+    if re.search(r"can.t (?:view or )?download|disabled|owner", text, re.I):
+        return "its owner turned off downloading"
+    return "Google wouldn't let me download it"
+
+
+def drive_file(key):
+    """Open a shared Drive file. confirm=t is what the 'too large to scan, download anyway' button sends."""
+    url = f"https://drive.usercontent.google.com/download?id={key}&export=download&confirm=t"
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=120)
+    except urllib.error.HTTPError as e:
+        raise Unreadable({404: "it no longer exists or is private", 403: "it is private, or its owner turned off downloading",
+                          401: "it is private"}.get(e.code, f"Google answered with error {e.code}"))
+    except urllib.error.URLError:
+        raise Unreadable("no connection to Google Drive")
+    if "text/html" in r.headers.get("Content-Type", ""):
+        with r:
+            raise Unreadable("it is private" if "accounts.google.com" in r.url else why_refused(r.read(1 << 20).decode("utf-8", "replace")))
+    return r
+
+
 def save(i, folder):
     """Download one video."""
     folder.mkdir(exist_ok=True)
     for old in folder.iterdir():
         old.unlink()
     path = folder / ("source" + (Path(i["name"]).suffix.lower() or ".mp4"))
-    if i["id"]:
-        import gdown
-        if not gdown.download(id=i["id"], output=str(path), quiet=True, use_cookies=False):
-            raise Unreadable("Google Drive wouldn't let me download it")
-    else:
-        with urllib.request.urlopen(urllib.request.Request(i["url"], headers={"User-Agent": AGENT}), timeout=60) as r, open(path, "wb") as f:
-            done = 0
-            while chunk := r.read(1 << 20):
-                done += len(chunk)
-                if done > MAX_FILE:
-                    raise Unreadable("the file is over 4 GB")
-                f.write(chunk)
+    source = drive_file(i["id"]) if i["id"] else urllib.request.urlopen(
+        urllib.request.Request(i["url"], headers={"User-Agent": AGENT}), timeout=60)
+    with source as r, open(path, "wb") as f:
+        size = int(r.headers.get("Content-Length") or 0)
+        room = shutil.disk_usage(folder).free - (2 << 30)
+        if size > room:
+            raise Unreadable(f"it is {size / 1e9:.0f} GB, and there is only room for {max(room, 0) / 1e9:.0f} GB")
+        done = 0
+        while chunk := r.read(4 << 20):
+            done += len(chunk)
+            if done > room:
+                raise Unreadable("it is too big")
+            f.write(chunk)
+    if size and done < size:
+        raise Unreadable("the download broke off partway")
     return path
 
 
