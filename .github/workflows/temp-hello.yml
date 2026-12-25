@@ -1,0 +1,14 @@
+name: TEMP hello
+on:
+  push:
+    branches: [telegram]
+permissions:
+  contents: read
+jobs:
+  hi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 hello.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
