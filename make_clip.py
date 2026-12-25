@@ -330,10 +330,13 @@ def problems(info, rules, texts, low, high):
 
 
 def limits(cfg, rules):
-    high = min(cfg["max_clip_seconds"], rules["max_seconds"] or 999)
-    low = max(cfg["min_clip_seconds"], rules["min_seconds"])
-    if low > high:  # the campaign asks for longer or shorter clips than our defaults
-        low, high = (rules["min_seconds"], rules["min_seconds"] + 20) if rules["min_seconds"] > high else (max(5, high - 10), high)
+    """Our usual length, bent to fit the campaign's own minimum and maximum."""
+    least, most = rules["min_seconds"], rules["max_seconds"] or 999
+    if least >= cfg["max_clip_seconds"]:
+        return least, min(least + 20, max(most, least))
+    low, high = max(cfg["min_clip_seconds"], least), min(cfg["max_clip_seconds"], most)
+    if high - low < 12:  # too narrow to land on whole sentences
+        low = max(5, least, high - 15)
     return low, high
 
 
