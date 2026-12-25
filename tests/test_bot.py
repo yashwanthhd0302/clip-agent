@@ -46,6 +46,30 @@ class Bot(unittest.TestCase):
         self.assertIn(("getUpdates", {"offset": 3, "limit": 1}), sent)
 
 
+class Taste(unittest.TestCase):
+    def test_only_sends_what_fits(self):
+        base = {"title": "T: $1", "own_text": "x", "rate_per_1k": 2, "min_payout": 1, "budget_left": 900, "creators": 3, "warnings": []}
+        camps = [{**base, "url": f"u{i}"} for i in range(4)]
+        scores = [(9, "anywhere"), (2, "anywhere"), (10, "other country"), (8, "US or UK")]
+        reply = {"campaigns": [{"number": i, "fit": f, "why": "w", "viewers": v} for i, (f, v) in enumerate(scores)] + [
+            {"number": 77, "fit": 10, "why": "made up", "viewers": "anywhere"}]}
+        cfg = {"clip": {}, "looking_for": "podcasts", "min_fit": 7, "shortlist_size": 1}
+        sent, here = [], os.getcwd()
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(mc, "ask", lambda *a: reply), mock.patch.object(bot, "say", sent.append):
+            os.chdir(d)
+            try:
+                for name, data in (("config.json", cfg), ("campaigns.json", camps)):
+                    with open(name, "w") as f:
+                        json.dump(data, f)
+                bot.shortlist()
+                with open("state/seen.json") as f:
+                    self.assertEqual(sorted(json.load(f)), ["u0", "u1", "u2"])  # u3 fits, so it waits for next time
+            finally:
+                os.chdir(here)
+        self.assertEqual(len(sent), 2)
+        self.assertIn("u0", sent[1])
+
+
 class Pace(unittest.TestCase):
     def test_never_over_a_minute(self):
         t = [0.0]

@@ -5,24 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
-  clips:
+  t:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     env:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
-          pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
-          cp testjobs.json jobs.json
-          python -c "import bot;bot.say('Test: uploading a NASA sample to your YouTube channel as private, so only you can see it. You can delete it afterwards.')"
-          python bot.py work
+          python3 -c "
+          import json, bot
+          for c in bot.judge(json.load(open('testcamps.json')), json.load(open('config.json'))): print('FIT', c['fit'], c['viewers'], '|', c['title'].split(': $')[0][:60], '|', c['why'], '|', c['rate_per_1k'])"
