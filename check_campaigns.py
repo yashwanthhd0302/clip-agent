@@ -252,6 +252,8 @@ def main():
     with open("campaigns.json", "w") as f:
         json.dump(kept, f, indent=2)
     out = report(kept, reasons, len(urls), unread)
+    with open("CAMPAIGNS.md", "w") as f:
+        f.write(time.strftime("Last checked: %Y-%m-%d %H:%M UTC\n\n", time.gmtime()) + out)
     print(out)
     print("Statuses seen:", statuses)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

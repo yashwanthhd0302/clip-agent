@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: "17 */6 * * *"
 permissions:
-  contents: read
+  contents: write  # to save CAMPAIGNS.md
 concurrency: check-campaigns
 jobs:
   check:
@@ -33,3 +33,11 @@ jobs:
           name: campaigns
           path: campaigns.json
           if-no-files-found: ignore
+      - name: Save the list to the repo (also stops GitHub switching the schedule off after 60 quiet days)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CAMPAIGNS.md
+          git commit -m "Update campaign list"
+          git pull --rebase
+          git push

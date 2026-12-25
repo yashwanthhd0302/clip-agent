@@ -2,7 +2,7 @@
 
 Step 1: finds open Content Rewards campaigns that pay per 1,000 views on YouTube and need no link clicks or signups.
 
-- Runs every 6 hours in GitHub Actions. Open the latest "Check campaigns" run to see the matches.
+- Runs every 6 hours in GitHub Actions. The matches are saved in `CAMPAIGNS.md` after every run.
 - Change the minimum rate, minimum budget or platform in `config.json`.
 - A red run means the site changed or refused access, so the reader needs fixing.
 
