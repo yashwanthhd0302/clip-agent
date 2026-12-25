@@ -148,9 +148,12 @@ def probe(video):
 
 
 def transcribe(video, cfg):
+    import numpy
     from faster_whisper import WhisperModel
+    run("ffmpeg", "-y", "-i", video, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "source/audio.raw")
+    audio = numpy.fromfile("source/audio.raw", numpy.int16).astype(numpy.float32) / 32768
     model = WhisperModel(cfg["speech_model"], device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(str(video), word_timestamps=True, vad_filter=True)
+    segments, _ = model.transcribe(audio, word_timestamps=True, vad_filter=True)
     return [{"text": w.word.strip(), "start": w.start, "end": w.end} for s in segments for w in s.words or [] if w.word.strip()]
 
 

@@ -27,23 +27,18 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
       - run: pip install -q faster-whisper==1.2.1 gdown==5.2.0
       - run: python -m unittest discover tests
-      - name: TEMP rule reading test
-        if: github.event_name == 'push'
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: |
-          python - <<'P'
-          import json, check_campaigns as cc, make_clip as mc
-          u = cc.SITE + "/c/campaigns/e2b071b6-96a0-4fa8-8f9a-23df436d9016"
-          c = cc.parse(cc.fetch(u), u)
-          print("RULES", c["title"], json.dumps(mc.read_rules(json.load(open("config.json"))["clip"], c, ""), indent=1))
-          P
       - run: python make_clip.py
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           VIDEO_URL: ${{ inputs.video_url || 'https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_01.mp4' }}
           CAMPAIGN_URL: ${{ inputs.campaign_url }}
           EXTRA_RULES: ${{ inputs.extra_rules }}
+      - name: TEMP preview
+        if: github.event_name == 'push'
+        run: |
+          cat out/captions.ass | tail -n +20 | head -30
+          ffmpeg -loglevel error -y -i out/clip.mp4 -vf "fps=1/5,scale=300:-1,tile=5x1" -frames:v 1 -q:v 6 p.jpg
+          echo "IMG $(base64 -w0 p.jpg)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
