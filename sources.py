@@ -1,0 +1,141 @@
+"""Works out what each link from a campaign is: rules, footage, or something to ignore.
+
+Plain code opens the links and lists the files. The AI only sorts that list, and code
+checks its answer: footage must be a video, and rules must have readable text.
+"""
+import io
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv"}
+TEXT_TYPES = {".txt", ".md", ".pdf", ".docx", ".csv", ""}  # no ending: usually a Google Doc
+AGENT = "Mozilla/5.0 (compatible; clip-agent/0.1)"
+MAX_FILE = 4 << 30
+
+
+class Unreadable(Exception):
+    pass
+
+
+def get(url, limit=20 << 20):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=60) as r:
+            if "accounts.google.com" in r.url:
+                raise Unreadable("it isn't shared with anyone who has the link")
+            return r.read(limit)
+    except urllib.error.HTTPError as e:
+        raise Unreadable("it isn't shared with anyone who has the link" if e.code in (401, 403, 404) else f"error {e.code}")
+    except urllib.error.URLError:
+        raise Unreadable("no connection")
+
+
+def to_text(data, name):
+    kind = Path(name).suffix.lower()
+    if data[:4] == b"%PDF" or kind == ".pdf":
+        from pypdf import PdfReader
+        return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages[:30])
+    if kind == ".docx":
+        xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode("utf-8", "replace")
+        return re.sub(r"<[^>]+>", "", re.sub(r"</w:p>", "\n", xml))
+    text = data.decode("utf-8", "replace")
+    return "" if "<html" in text[:2000].lower() or "\0" in text[:2000] else text
+
+
+def google_doc(key, kind="document"):
+    style = {"document": "export?format=txt", "spreadsheets": "export?format=csv", "presentation": "export/txt"}[kind]
+    return to_text(get(f"https://docs.google.com/{kind}/d/{key}/{style}"), "x.txt")
+
+
+def drive_name(key):
+    page = get(f"https://drive.google.com/file/d/{key}/view", 1 << 20).decode("utf-8", "replace")
+    title = re.search(r"<title>(.*?)(?: - Google Drive)?</title>", page, re.S)
+    return title.group(1).strip() if title else ""
+
+
+def item(name, where, key="", url="", text=""):
+    return {"name": name, "where": where, "id": key, "url": url, "text": text.strip(),
+            "video": Path(name).suffix.lower() in VIDEO_TYPES}
+
+
+def read_file(i):
+    """Fill in the text of a small document, if it is one."""
+    if i["video"] or i["text"] or Path(i["name"]).suffix.lower() not in TEXT_TYPES:
+        return i
+    try:
+        if Path(i["name"]).suffix:
+            i["text"] = to_text(get(f"https://drive.google.com/uc?export=download&id={i['id']}"), i["name"]).strip()
+        else:
+            i["text"] = google_doc(i["id"]).strip()
+    except Exception:  # an image, a shortcut or a private file: it stays a name only
+        pass
+    return i
+
+
+def open_link(url, note=""):
+    """All files behind one link. `note` is the words next to the link in the message."""
+    parts = urllib.parse.urlparse(url)
+    host = (parts.hostname or "").lower()
+    where = note or host
+    doc = re.search(r"/(document|spreadsheets|presentation)/(?:u/\d/)?d/([\w-]{20,})", parts.path)
+    if host == "docs.google.com" and doc:
+        return [item("Google " + doc.group(1), where, doc.group(2), url, google_doc(doc.group(2), doc.group(1)))]
+    if host == "drive.google.com":
+        folder = re.search(r"/folders/([\w-]{10,})", parts.path)
+        if folder:
+            import gdown
+            files = gdown.download_folder(id=folder.group(1), quiet=True, skip_download=True, remaining_ok=True, use_cookies=False)
+            if files is None:
+                raise Unreadable("the folder isn't shared with anyone who has the link")
+            return [read_file(item(Path(f.path).name, f"{where}/{Path(f.path).parent}", f.id)) for f in files]
+        key = re.search(r"/d/([\w-]{10,})", parts.path) or re.search(r"[?&]id=([\w-]{10,})", url)
+        if not key:
+            raise Unreadable("I don't know this kind of Drive link")
+        i = item(drive_name(key.group(1)), where, key.group(1))
+        return [read_file(i)]
+    if not url.startswith("https://"):
+        raise Unreadable("only https links work")
+    name = Path(parts.path).name
+    if Path(name).suffix.lower() in VIDEO_TYPES:
+        return [item(name, where, url=url)]
+    page = get(url, 2 << 20)
+    text = to_text(page, name)
+    if not text:  # a web page: keep its words
+        text = re.sub(r"\s+", " ", re.sub(r"(?s)<(script|style).*?</\1>|<[^>]+>", " ", page.decode("utf-8", "replace")))
+    return [item(name or host, where, url=url, text=text)]
+
+
+def save(i, folder):
+    """Download one video."""
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    path = folder / ("source" + (Path(i["name"]).suffix.lower() or ".mp4"))
+    if i["id"]:
+        import gdown
+        if not gdown.download(id=i["id"], output=str(path), quiet=True, use_cookies=False):
+            raise Unreadable("Google Drive wouldn't let me download it")
+    else:
+        with urllib.request.urlopen(urllib.request.Request(i["url"], headers={"User-Agent": AGENT}), timeout=60) as r, open(path, "wb") as f:
+            done = 0
+            while chunk := r.read(1 << 20):
+                done += len(chunk)
+                if done > MAX_FILE:
+                    raise Unreadable("the file is over 4 GB")
+                f.write(chunk)
+    return path
+
+
+def sort_items(items, answer):
+    """Turn the AI's numbers into items, dropping anything that can't be what it says."""
+    pick = lambda key: [items[n] for n in dict.fromkeys(answer[key]) if 0 <= n < len(items)]
+    examples = [i for i in pick("examples") if i["video"]]
+    footage = [i for i in pick("footage") if i["video"] and i not in examples]
+    if not footage:
+        footage = [i for i in items if i["video"] and i not in examples]
+    # Every document that isn't footage counts as rules unless the AI says it is unrelated.
+    rules = [i for i in items if i["text"] and not i["video"] and i not in pick("unrelated")]
+    return rules, footage, examples
