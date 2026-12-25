@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -226,6 +227,12 @@ def fetch():
                 state["link_messages"] = (state.get("link_messages", []) + [source])[-5:]
         elif re.match(r"/?(?:skip|next)\b", text, re.I) and len(text) < 40 and state["current"]:
             finish(state, state["current"])
+        elif re.match(r"/?status\b", text, re.I):
+            if state["current"]:
+                have = "I have its links. Send Retry to make the clips again." if state.get("link_messages") else "I'm waiting for its links."
+                say(f"Nothing is running. Current campaign: {state['current']}\n{have}")
+            else:
+                say("Nothing is running, and no campaign is waiting for you.")
         elif text and text.lower() != "/start":
             confused = True
     if updates:  # tell Telegram these are handled, so a crash can't repeat them
@@ -238,7 +245,7 @@ def fetch():
     for j in jobs:
         say("Got it. I'm making up to 3 clips now. A long video can take an hour or more.", reply_parameters={"message_id": j["message"]})
     if confused and not jobs:
-        say("I can't chat, I only understand links, Retry and Skip. " + HELP)
+        say("I can't chat, I only understand links, Retry, Skip and Status. " + HELP)
     JOBS.write_text(json.dumps(jobs))
     print(f"{len(jobs)} clips requested")
     if os.environ.get("GITHUB_OUTPUT"):
@@ -279,6 +286,38 @@ def put_on_youtube(folder, state, cfg):
             f"2. Once it's public, submit this on the campaign page: https://www.youtube.com/shorts/{key}")
 
 
+def run_with_status(env):
+    """Run the clip maker, and keep one Telegram message up to date with what it is doing."""
+    note = Path("status.txt")
+    note.write_text("Starting")
+    began, shown, board = time.time(), "", say("Status: Starting")["message_id"]
+
+    def show(text):
+        minutes = int((time.time() - began) / 60)
+        try:
+            call("editMessageText", chat_id=me(), message_id=board, text=f"Status: {text}\nRunning for {minutes} min")
+        except SystemExit:  # a missed update must not stop the clip
+            pass
+
+    with open("maker.log", "w+", encoding="utf-8") as log:
+        p = subprocess.Popen([sys.executable, "make_clip.py"], env=env, stdout=subprocess.DEVNULL, stderr=log)
+        last = 0
+        while p.poll() is None:
+            time.sleep(3)
+            now = note.read_text(encoding="utf-8")
+            if now and (now != shown or time.time() - last > 120):
+                show(now)
+                shown, last = now, time.time()
+        log.seek(0)
+        errors = [x for x in log.read().strip().splitlines() if x.strip()]
+    show("Finished" if p.returncode == 0 else "Stopped")
+    return errors[-1] if errors else "unknown reason"
+
+
+REASONS = ("too many people", "is private", "turned off downloading", "wouldn't let me", "too big", "only room for", "broke",
+           "no video behind", "wants more than a clip", "campaign is closed", "Groq", "could not process", "confused")
+
+
 def work():
     failed, cfg = 0, json.loads(Path("config.json").read_text())
     plain = lambda path: path.read_text().replace("**", "").replace("# ", "")
@@ -289,14 +328,13 @@ def work():
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_", "YOUTUBE_"))}
         env |= {"VIDEO_URL": " ".join(job["links"]), "MESSAGE": job["text"], "CAMPAIGN_URL": job["campaign"],
                 "EXTRA_RULES": job["rules"], "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
-        p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
+        error = run_with_status(env)
         reply = {"reply_parameters": {"message_id": job["message"], "allow_sending_without_reply": True}}
         clips = [f.parent for f in sorted(Path("out").glob("*/report.md"))]
         if not clips:
             failed += 1
-            last = [x for x in p.stderr.strip().splitlines() if x.strip()][-1:] or ["unknown reason"]
-            say("I couldn't make a clip: " + last[0] + "\n\nTo try again, send: Retry\nTo move on, send: Skip", **reply)
-            print("Failed:", LINK.sub("", last[0])[:45])  # the log is public, so only the start
+            say("I couldn't make a clip: " + error + "\n\nTo try again, send: Retry\nTo move on, send: Skip", **reply)
+            print("Failed:", [r for r in REASONS if r in error])  # the log is public, so no names or rules
             continue
         state = progress()
         for folder in clips:

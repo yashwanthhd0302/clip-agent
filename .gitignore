@@ -3,3 +3,5 @@ __pycache__/
 out/
 source/
 jobs.json
+status.txt
+maker.log

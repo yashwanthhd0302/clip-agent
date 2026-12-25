@@ -123,6 +123,15 @@ class Queue(unittest.TestCase):
         self.message("skip")
         self.assertEqual(bot.progress()["link_messages"], [])
 
+    def test_status_board(self):
+        with open("make_clip.py", "w") as f:
+            f.write("import sys, time, pathlib\npathlib.Path('status.txt').write_text('Listening')\ntime.sleep(4)\nsys.exit('it is private')")
+        seen = []
+        with mock.patch.object(bot, "say", lambda t, **k: {"message_id": 1}), mock.patch.object(bot, "call", lambda m, **k: seen.append(k["text"])):
+            self.assertEqual(bot.run_with_status(dict(os.environ)), "it is private")
+        self.assertTrue(any("Listening" in t for t in seen))
+        self.assertIn("Stopped", seen[-1])
+
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
         cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"]}, {}

@@ -27,6 +27,12 @@ ANSWER_TOKENS = 3000
 OUT = Path("out")
 
 
+def status(text):
+    """What is happening now. bot.py shows it on Telegram."""
+    Path("status.txt").write_text(text, encoding="utf-8")
+    print("Status:", text)
+
+
 # ---------- AI ----------
 
 def obj(**props):
@@ -537,7 +543,9 @@ def choose(cfg, video, rules, brief, low, high, wanted, first):
     if not source["width"] or source["seconds"] < 5:
         raise sources.Unreadable("it has no usable picture")
     print(f"Source: {source}")
+    status(f"Listening to the video ({source['seconds'] / 60:.0f} minutes long)")
     words = transcribe(video, cfg) if source["audio"] else []
+    status("Choosing the best moments")
     lines = to_lines(words)
     talking = sum(ln["end"] - ln["start"] for ln in lines)
     print(f"Transcript: {len(words)} words, {len(lines)} lines")
@@ -611,8 +619,10 @@ def main():
     links = os.environ["VIDEO_URL"].split()
     if any(re.match(r"https?://(?:[\w-]+\.)?(?:youtube\.com|youtu\.be)/", u) for u in links):
         sys.exit("YouTube doesn't allow downloads. Use the campaign's own file or Google Drive link.")
+    status("Opening your links")
     documents, footage, examples, trouble = gather(cfg, links, os.environ.get("MESSAGE", ""))
     extra = "\n\n".join([os.environ.get("EXTRA_RULES", "").strip()] + [d["text"] for d in documents]).strip()
+    status("Reading the campaign's rules")
     rules = read_rules(cfg, campaign, extra)
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
     if not rules["clip_only"]:
@@ -629,10 +639,13 @@ def main():
         if made >= cfg["clips_per_campaign"]:
             break
         try:
-            video = sources.save(f, Path("source"))
+            status("Downloading the footage")
+            video = sources.save(f, Path("source"), lambda done, size: status(
+                f"Downloading the footage: {done / 1e9:.1f}" + (f" of {size / 1e9:.1f} GB" if size else " GB")))
             for source, words, pick, start, end, chosen_from, said in choose(
                     cfg, video, rules, brief, low, high, cfg["clips_per_campaign"] - made, made == 0):
                 made += 1
+                status(f"Making clip {made}")
                 folder = OUT / str(made)
                 folder.mkdir(exist_ok=True)
                 description = describe(pick["description"], rules, disclosure)

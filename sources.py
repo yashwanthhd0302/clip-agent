@@ -139,8 +139,8 @@ def drive_file(key):
     return r
 
 
-def save(i, folder):
-    """Download one video."""
+def save(i, folder, tell=lambda done, size: None):
+    """Download one video. `tell` hears about progress every half gigabyte."""
     folder.mkdir(exist_ok=True)
     for old in folder.iterdir():
         old.unlink()
@@ -152,9 +152,12 @@ def save(i, folder):
         room = shutil.disk_usage(folder).free - (2 << 30)
         if size > room:
             raise Unreadable(f"it is {size / 1e9:.0f} GB, and there is only room for {max(room, 0) / 1e9:.0f} GB")
-        done = 0
+        done = told = 0
         while chunk := r.read(4 << 20):
             done += len(chunk)
+            if done - told > 5e8:
+                told = done
+                tell(done, size)
             if done > room:
                 raise Unreadable("it is too big")
             f.write(chunk)
