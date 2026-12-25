@@ -346,7 +346,7 @@ def liveliest(video, seconds, length, has_sound, peaks=(), count=2):
     total = numpy.convolve(score, numpy.ones(int(length)), "valid")
     starts = []
     for i in numpy.argsort(-total):
-        if all(abs(int(i) - s) >= length * 0.7 for s in starts):
+        if all(abs(int(i) - s) >= length for s in starts):
             starts.append(int(i))
         if len(starts) == count:
             break
