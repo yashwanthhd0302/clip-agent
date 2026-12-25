@@ -35,7 +35,6 @@
     "vision_model": "qwen/qwen3.8-27b",
     "visual_clip_seconds": 20
   },
-  "shortlist_size": 5,
-  "looking_for": "Podcasts, interviews, talks or vlogs where a person speaks and says something motivating or useful: motivation, mindset, self-improvement, success stories, business, founders, money, careers. Not wanted: toys, games, apps, product demos, films, music, sport, politics, religion, news.",
+  "looking_for": "Best of all: one person telling their own life story and what it taught them, like an astronaut explaining in an interview how hard work got them there. Also podcasts, interviews, talks or vlogs where a person speaks and says something motivating or useful: motivation, mindset, self-improvement, success stories, business, founders, money, careers. Not wanted: toys, games, apps, product demos, films, music, sport, politics, religion, news.",
   "min_fit": 7
 }
