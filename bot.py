@@ -76,14 +76,14 @@ def finish(state, url):
         state["current"], state["link_messages"] = "", []
 
 
-def park(state, url, now=None):
+def park(state, url, now=None, minutes=25 * 60):
     """Google limits downloads of popular files for about a day. Set the campaign aside and try again by itself."""
     old = next((x for x in state.get("parked", []) if x["url"] == url), {"tries": 0, "link_messages": []})
     links = state.get("link_messages") if state["current"] == url else old["link_messages"]
     state["parked"] = [x for x in state.get("parked", []) if x["url"] != url]
     if not links or old["tries"] >= 3:
         return False
-    until = (now or datetime.now(timezone.utc)) + timedelta(hours=25)
+    until = (now or datetime.now(timezone.utc)) + timedelta(minutes=minutes)
     entry = {"url": url, "link_messages": links, "tries": old["tries"] + 1, "until": until.isoformat()}
     finish(state, url)
     state["parked"].append(entry)
@@ -427,7 +427,7 @@ def run_with_status(env, state):
                 shown, last = now, time.time()
         log.seek(0)
         errors = [x for x in log.read().strip().splitlines() if x.strip()]
-    show("Finished" if p.returncode == 0 else "Stopped")
+    show("Finished making clips" if p.returncode == 0 else "Couldn't finish. The reason is in my next message")
     return errors[-1] if errors else "unknown reason"
 
 
@@ -456,11 +456,13 @@ def work():
         if not clips:
             failed += 1
             state = progress()
+            told = re.search(r"Minutes to wait: (\d+)", error)
+            minutes = min(int(told.group(1)) + 10, 25 * 60) if told else 25 * 60
             wait = ("Too many people downloaded that footage today, so Google has paused it." if "too many people" in error else
                     "The AI has reached its daily limit." if "daily limit is used up" in error else "")
-            if wait and park(state, job["campaign"]):
+            if wait and park(state, job["campaign"], minutes=minutes):
                 save(state)
-                quietly(say, wait + " I'll try again by myself in about a day. You don't need to do anything.", **reply)
+                quietly(say, wait + f" I'll try again by myself in about {round(minutes / 60)} hours. You don't need to do anything.", **reply)
                 print("Set aside for a day")
                 continue
             quietly(say, "I couldn't make a clip: " + error + "\n\nTo try again, send: Go\nTo move on, send: Skip", **reply)

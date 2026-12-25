@@ -47,10 +47,16 @@ class Agent(unittest.TestCase):
         plan = self.explore(items, [step("open_link", 50), step("open_link", 50), step("read_document", 0)] + [step("dance"), ("check_video", {}), step("check_video", 7), ("finish", {"footage": "all", "moments": [3]})])
         self.assertEqual([i["id"] for i in plan["footage"]], ["a"])
 
+    def test_never_cuts_sample_clips(self):
+        items = [src.item("Danny master", "all", "a", mime="video/mp4"), src.item("viral one", "WINNING CLIP last month", "b", mime="video/mp4"),
+                 src.item("other", "all", "c", mime="video/mp4")]
+        plan = self.explore(items, [step("finish", footage=[1, 0])])
+        self.assertEqual(([i["id"] for i in plan["footage"]], [i["id"] for i in plan["examples"]]), (["a"], ["b"]))
+
     def test_prompt_fits_the_minute_limit(self):
         items = [src.item(f"A rather long file name number {n}", "library/some folder", str(n), mime="video/mp4", folder=(0,)) for n in range(400)]
         s = agent.Scout({}, items, ["https://drive.google.com/x"] * 20, "m" * 5000, {"title": "t" * 80, "own_text": "o" * 5000})
-        s.notes = "n" * 9000
+        s.notes, s.paper = "n" * 9000, "p" * 9000
         with mock.patch.object(mc, "ask", lambda c, system, user, schema, tools, must: len((system + user + mc.json.dumps(tools)).encode())):
             self.assertLess(s.step(5, "r" * 9000) // 3 + 1500, 6500)
 
