@@ -127,7 +127,7 @@ def work():
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_"))}
         env |= {"VIDEO_URL": job["video"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"]}
         p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
-        reply = {"reply_parameters": {"message_id": job["message"]}}
+        reply = {}
         clip, report = Path("out/clip.mp4"), Path("out/report.md")
         if clip.exists() and report.exists():
             if clip.stat().st_size < 49_000_000:

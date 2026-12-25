@@ -1,8 +1,8 @@
 name: Telegram clips
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "*/10 * * * *"
+  push:
+    branches: [telegram-test]
 permissions:
   contents: read
 concurrency: clips  # one at a time, so Groq's per-minute limit is never shared
@@ -16,7 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: fetch
-        run: python3 bot.py fetch
+        run: |
+          echo '[{"campaign":"","video":"https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_01.mp4","message":1,"rules":""}]' > jobs.json
+          python3 -c "import bot;bot.say('Test: a sample clip from a public NASA video is coming. Nothing is posted anywhere.')"
+          echo jobs=1 >> $GITHUB_OUTPUT
       - uses: actions/setup-python@v5
         if: steps.fetch.outputs.jobs != '0'
         with:
