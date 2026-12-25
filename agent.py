@@ -28,7 +28,7 @@ How campaigns usually work:
   yourself, slideshows, or an own account in a certain country.
 
 Work like this: read the general document first, then follow links to footage if you have no video yet. Read a document only if
-it can change the plan. Check the video you like best before finishing, and pick another if it fails. Don't repeat a step.
+it can change the plan, and don't read it twice: links and times in it are kept for you below. Check the video you like best before finishing, and pick another if it fails. Don't repeat a step.
 Put every useful fact in notes with each tool call: they are all you keep. Finish as soon as you can."""
 
 NOTES = {"type": "string", "description": "everything useful you know so far, short; this replaces your old notes"}
@@ -58,7 +58,7 @@ TOOLS = [tool("open_link", "Open link L<number> and add its files to the list.",
          tool("read_document", "Read a document. Links in it are added to the list.", number=number("file number"), page=number("starts at 1")),
          tool("check_video", "Length and size of a video, and whether it can be downloaded.", number=number("file number")),
          FINISH]
-PAGE = 3300  # bytes of a document per turn
+PAGE = 3000  # bytes of a document per turn
 
 
 def cut(text, size):
@@ -68,8 +68,8 @@ def cut(text, size):
 class Scout:
     def __init__(self, cfg, items, links, message, campaign):
         self.cfg, self.items, self.campaign = cfg, items, campaign
-        self.links = [{"url": u, "from": "the owner's message", "folder": (n,), "opened": True} for n, u in enumerate(links)]
-        self.message, self.notes, self.done, self.youtube = message, "", [], []
+        self.links = [{"url": u, "from": "the owner's message", "label": "", "folder": (n,), "opened": True} for n, u in enumerate(links)]
+        self.message, self.notes, self.done, self.youtube, self.times = message, "", [], [], []
         for u in links:
             self.youtube += [u] if sources.YOUTUBE.match(u) else []
 
@@ -84,20 +84,25 @@ class Scout:
             text = cut("\n".join(keep), 3200) + f"\n({len(rows)} files in all)"
         return text
 
-    def add_links(self, found, item):
+    def label(self, url, text):
+        """The words just before a link usually say what it is."""
+        at = text.find(url)
+        return " ".join(text[max(0, at - 160):at].split())[-90:] if at >= 0 else ""
+
+    def add_links(self, found, item, text):
         """Links in a document lead to files that belong where the document is."""
         for url in found:
             if sources.YOUTUBE.match(url):
                 self.youtube += [url] if url not in self.youtube else []
             elif sources.openable(url) and url not in [x["url"] for x in self.links] and len(self.links) < 25:
-                self.links.append({"url": url, "from": item["name"][:40], "folder": item["folder"] + (f"link {len(self.links)}",), "opened": False})
+                self.links.append({"url": url, "from": item["name"][:40], "label": self.label(url, text), "folder": item["folder"] + (f"link {len(self.links)}",), "opened": False})
 
     def open_link(self, n, _):
         link = self.links[n]
         if link["opened"]:
             return "Already open, its files are in the list."
         link["opened"] = True
-        new = sources.open_link(link["url"], f"link in {link['from']}", 0)
+        new = sources.open_link(link["url"], link["label"] or f"link in {link['from']}", 0)
         for i in new:
             i["folder"] = link["folder"] + i["folder"][1:]
         self.items += new[:150]
@@ -110,7 +115,10 @@ class Scout:
         if not i["document"]:  # a transcript: useful to read, but never a rule
             i = {**i, "document": True}
         text = sources.read_file(i)
-        self.add_links(sources.links_in(i), i)
+        self.add_links(sources.links_in(i), i, text)
+        for line in text.splitlines():  # recommended moments
+            if re.search(r"\b\d{1,2}:\d\d\b", line) and line.strip()[:110] not in self.times and len(self.times) < 14:
+                self.times.append(line.strip()[:110])
         raw, page = text.encode(), max(1, page)
         part = raw[(page - 1) * PAGE:page * PAGE].decode("utf-8", "ignore")
         return f"{i['name']}, page {page} of {max(1, -(-len(raw) // PAGE))}:\n{part or '(nothing on this page)'}"
@@ -126,12 +134,12 @@ class Scout:
         return f"{info['seconds'] / 60:.1f} minutes, {info['width']}x{info['height']}, sound: {info['audio']}. It can be downloaded."
 
     def step(self, left, result):
-        links = "\n".join(f"L{n} {'opened' if x['opened'] else 'NOT OPENED'} from {x['from']}: {x['url'][:90]}" for n, x in enumerate(self.links))
+        links = "\n".join(f"L{n} {'opened' if x['opened'] else 'NOT OPENED'} from {x['from']}: {x['label'] or x['url'][:80]}" for n, x in enumerate(self.links))
         about = f"{self.campaign['title']}. {self.campaign['own_text'][:500]}" if self.campaign else "no campaign page"
         return mc.ask(self.cfg, PRACTICES, (
-            f"Campaign: {about}\nOwner's message: {self.message[:500]}\n\nFiles:\n{self.table()}\n\nLinks:\n{links[:1500]}\n\n"
-            f"Your notes: {cut(self.notes, 1500) or 'none'}\nSteps taken: {'; '.join(self.done) or 'none'}\nTurns left: {left}"
-            f"\n\nLast result:\n{cut(result, PAGE + 200)}"), None, tools=[FINISH] if left == 1 else TOOLS)
+            f"Campaign: {about}\nOwner's message: {self.message[:500]}\n\nFiles:\n{self.table()}\n\nLinks:\n{links[:1800]}\n\n"
+            f"Lines with times found in documents:\n{chr(10).join(self.times) or 'none'}\n\nYour notes: {cut(self.notes, 1000) or 'none'}\nSteps taken: {'; '.join(self.done) or 'none'}\nTurns left: {left}"
+            f"\n\nLast result:\n{cut(result, PAGE + 200)}"), None, tools=TOOLS, must="finish" if left == 1 else "")
 
     def run(self):
         result = "You have not used a tool yet."
@@ -148,7 +156,7 @@ class Scout:
             what = f"{action} {n}" + (f" page {page}" if action == "read_document" else "")
             print("Agent:", what)
             if what in self.done:
-                result = "You did that already. Choose something else or finish."
+                result = "You did that already. Choose something else, or finish if you know which video to cut."
                 continue
             self.done.append(what)
             limit = len(self.links if action == "open_link" else self.items)
