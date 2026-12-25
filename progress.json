@@ -1,8 +1,18 @@
 {
- "current": "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567",
- "done": [],
+ "current": "",
+ "done": [
+  "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567"
+ ],
  "told_empty": false,
- "link_messages": [
-  48
+ "link_messages": [],
+ "parked": [
+  {
+   "url": "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567",
+   "link_messages": [
+    48
+   ],
+   "tries": 1,
+   "until": "2026-12-26T08:26:05.873558+00:00"
+  }
  ]
 }

@@ -132,6 +132,29 @@ class Queue(unittest.TestCase):
         self.assertTrue(any("Listening" in t for t in seen))
         self.assertIn("Stopped", seen[-1])
 
+    def test_parked_campaign_comes_back(self):
+        from datetime import datetime, timedelta, timezone
+        self.fill()
+        bot.send_next()
+        self.message(DRIVE)
+        state, now = bot.progress(), datetime.now(timezone.utc)
+        self.assertTrue(bot.park(state, "u3", now - timedelta(hours=26)))
+        bot.save(state)
+        bot.send_next()
+        self.assertEqual(bot.progress()["current"], "u0")  # moved on
+        old = {"message_id": 50, "chat": {"id": 42}, "text": DRIVE}
+        for expected in (1, 0):  # once, not again on the next check
+            with mock.patch.object(bot, "call", lambda m, **k: old if m == "forwardMessage" else []):
+                bot.fetch()
+            with open("jobs.json") as f:
+                jobs = json.load(f)
+            self.assertEqual(len(jobs), expected)
+            self.assertTrue(all(j["campaign"] == "u3" for j in jobs))
+        state = bot.progress()
+        self.assertTrue(bot.park(state, "u3") and bot.park(state, "u3"))
+        self.assertFalse(bot.park(state, "u3"))  # gives up after three tries
+        self.assertEqual(state["current"], "u0")
+
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
         cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"]}, {}

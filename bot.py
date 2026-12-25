@@ -72,6 +72,20 @@ def finish(state, url):
         state["current"], state["link_messages"] = "", []
 
 
+def park(state, url, now=None):
+    """Google limits downloads of popular files for about a day. Set the campaign aside and try again by itself."""
+    old = next((x for x in state.get("parked", []) if x["url"] == url), {"tries": 0, "link_messages": []})
+    links = state.get("link_messages") if state["current"] == url else old["link_messages"]
+    state["parked"] = [x for x in state.get("parked", []) if x["url"] != url]
+    if not links or old["tries"] >= 3:
+        return False
+    until = (now or datetime.now(timezone.utc)) + timedelta(hours=25)
+    entry = {"url": url, "link_messages": links, "tries": old["tries"] + 1, "until": until.isoformat()}
+    finish(state, url)
+    state["parked"].append(entry)
+    return True
+
+
 def save(state):
     PROGRESS.write_text(json.dumps(state, indent=1) + "\n")
 
@@ -178,11 +192,11 @@ def read_request(message, current=""):
             "rules": LINK.sub("", text.replace(peak.group(0), "") if peak else text).strip()}
 
 
-def links_again(state):
+def links_again(numbers):
     """The messages with links for the current campaign. Only their numbers are saved, because progress.json is
     public. Forwarding one to the same chat is the only way a bot can read an old message; the copy is removed."""
     found = []
-    for number in state.get("link_messages", []):
+    for number in numbers:
         m = call("forwardMessage", chat_id=me(), from_chat_id=me(), message_id=number, disable_notification=True)
         call("deleteMessage", chat_id=me(), message_id=m["message_id"])
         found.append({**m, "message_id": number, "reply_to_message": {}})
@@ -213,7 +227,7 @@ def fetch():
         text = m.get("text", "").strip()
         job = read_request(m, state["current"])
         if not job and re.match(r"/?retry\b", text, re.I):
-            old = [read_request(x, state["current"]) for x in links_again(state)] if state["current"] else []
+            old = [read_request(x, state["current"]) for x in links_again(state.get("link_messages", []))] if state["current"] else []
             jobs += [j for j in old if isinstance(j, dict)]
             if not old:
                 say("I don't have your links for this campaign. Please send them again, all in one message.")
@@ -237,6 +251,11 @@ def fetch():
             confused = True
     if updates:  # tell Telegram these are handled, so a crash can't repeat them
         call("getUpdates", offset=updates[-1]["update_id"] + 1, limit=1)
+    now = datetime.now(timezone.utc)
+    for entry in state.get("parked", []):
+        if datetime.fromisoformat(entry["until"]) <= now and len(jobs) < 3:
+            entry["until"] = (now + timedelta(hours=25)).isoformat()  # so a crash can't repeat it all day
+            jobs += [j for x in links_again(entry["link_messages"]) if isinstance(j := read_request(x, entry["url"]), dict)]
     save(state)
     jobs = join_jobs(jobs)
     if len(jobs) > 3:
@@ -333,6 +352,13 @@ def work():
         clips = [f.parent for f in sorted(Path("out").glob("*/report.md"))]
         if not clips:
             failed += 1
+            state = progress()
+            if "too many people" in error and park(state, job["campaign"]):
+                save(state)
+                say("Too many people downloaded that footage today, so Google has paused it. I'll try again by myself in "
+                    "about a day. You don't need to do anything.", **reply)
+                print("Set aside for a day")
+                continue
             say("I couldn't make a clip: " + error + "\n\nTo try again, send: Retry\nTo move on, send: Skip", **reply)
             print("Failed:", [r for r in REASONS if r in error])  # the log is public, so no names or rules
             continue
@@ -345,6 +371,7 @@ def work():
         if Path("out/summary.md").exists():
             say(plain(Path("out/summary.md")), **reply)
         finish(state, job["campaign"])
+        state["parked"] = [x for x in state.get("parked", []) if x["url"] != job["campaign"]]
         save(state)
         print(f"Made {len(clips)} clips")
     print(f"Done, {failed} failed")
