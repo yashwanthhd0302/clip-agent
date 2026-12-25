@@ -29,6 +29,7 @@ class Clip(unittest.TestCase):
         self.assertEqual(mc.limits(CFG, R), (15, 50))
         self.assertEqual(mc.limits(CFG, {**R, "min_seconds": 61}), (61, 81))
         self.assertEqual(mc.limits(CFG, {**R, "max_seconds": 10}), (5, 10))
+        self.assertEqual(mc.limits({"min_clip_seconds": 30, "max_clip_seconds": 58}, {**R, "min_seconds": 15, "max_seconds": 30}), (15, 30))
 
     def test_description_and_checks(self):
         d = mc.describe("Fun moment.", R, "Paid partnership with X")
