@@ -20,7 +20,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import check_campaigns as cc
 import make_clip as mc
@@ -159,7 +161,7 @@ def read_request(message, current=""):
     hidden = [e["url"] for e in message.get("entities", []) if e.get("type") == "text_link"]  # links behind words
     page = PAGE.search(text) or PAGE.search(parent)
     links = list(dict.fromkeys(u.rstrip(".,)") for u in LINK.findall(text) + hidden if not u.startswith(cc.SITE)))
-    youtube = next((u for u in links if YOUTUBE.match(u)), "")
+    youtube = " ".join([u for u in links if YOUTUBE.match(u)][:4])
     files = [u for u in links if not YOUTUBE.match(u)][:10]
     peak = re.search(r"\bpeaks?\b:?((?:[\s,]+(?:and\s+)?\d+(?::\d\d)+)+)", text, re.I)
     if not files:
@@ -181,7 +183,7 @@ def join_jobs(jobs):
             first["links"] = list(dict.fromkeys(first["links"] + j["links"]))[:10]
             for k in ("text", "rules", "peaks"):
                 first[k] = (first[k] + "\n" + j[k]).strip()
-            first["youtube"] = first["youtube"] or j["youtube"]
+            first["youtube"] = " ".join(dict.fromkeys((first["youtube"] + " " + j["youtube"]).split()))
             first["message"] = j["message"]
     return list(joined.values())
 
@@ -200,7 +202,7 @@ def fetch():
                 reply_parameters={"message_id": m["message_id"]})
         elif job:
             jobs.append(job)
-        elif text.lower().strip("/.! ") in ("skip", "next") and state["current"]:
+        elif re.match(r"/?(?:skip|next)\b", text, re.I) and len(text) < 40 and state["current"]:
             finish(state, state["current"])
         elif text and text.lower() != "/start":
             confused = True
@@ -212,7 +214,7 @@ def fetch():
         say("I'll do the first 3. Please send the others again after that.")
     jobs = jobs[:3]
     for j in jobs:
-        say("Got it. I'm making the clip now. A long video can take a while.", reply_parameters={"message_id": j["message"]})
+        say("Got it. I'm making up to 3 clips now. A long video can take an hour or more.", reply_parameters={"message_id": j["message"]})
     if confused and not jobs:
         say("I can't chat, I only understand links and skip. " + HELP)
     JOBS.write_text(json.dumps(jobs))
@@ -222,49 +224,68 @@ def fetch():
             f.write(f"jobs={len(jobs)}\n")
 
 
-def put_on_youtube(clip):
+def next_slot(state, cfg, now=None):
+    """The next free posting time. Remembered, so clips from different campaigns don't land together."""
+    now = now or datetime.now(timezone.utc)
+    after = max(now + timedelta(hours=1), datetime.fromisoformat(state["last_slot"]) if state.get("last_slot") else now)
+    eastern = ZoneInfo("America/New_York")
+    day = after.astimezone(eastern).date()
+    for ahead in range(60):
+        for clock in sorted(cfg["post_times_us_eastern"]):
+            slot = datetime.combine(day + timedelta(days=ahead), datetime.strptime(clock, "%H:%M").time(), eastern)
+            if slot > after:
+                state["last_slot"] = slot.astimezone(timezone.utc).isoformat()
+                return slot
+    return after
+
+
+def put_on_youtube(folder, state, cfg):
     """Private upload with everything filled in, and what to do next."""
     if not os.environ.get("YOUTUBE_REFRESH_TOKEN"):
         return "Not uploaded: the YouTube secrets are missing."
-    facts = json.loads(Path("out/details.json").read_text())
+    facts = json.loads((folder / "details.json").read_text())
     if facts["problems"]:
-        return "Not uploaded to YouTube, because the clip has problems. See above."
+        return "Not uploaded to YouTube, because this clip has problems. See above."
     try:
-        key, privacy = youtube.upload(clip, facts)
+        key, privacy = youtube.upload(folder / "clip.mp4", facts)
     except youtube.UploadFailed as e:
         return f"The clip is ready, but the upload failed: {e}"
-    return (f"Uploaded to YouTube as {privacy}, with the title, description and paid promotion label filled in.\n\n"
-            f"Check it and make it public here: https://studio.youtube.com/video/{key}/edit\n\n"
-            f"Then submit this link on the campaign page: https://www.youtube.com/shorts/{key}")
+    when = next_slot(state, cfg).astimezone(ZoneInfo(cfg["owner_timezone"]))
+    return (f"Clip {folder.name} is on YouTube as {privacy}, with the title, description and paid promotion label filled in.\n\n"
+            f"1. Check it, then choose Visibility > Schedule: https://studio.youtube.com/video/{key}/edit\n"
+            f"Good time to post: {when:%A %d %B, %I:%M %p} your time\n\n"
+            f"2. Once it's public, submit this on the campaign page: https://www.youtube.com/shorts/{key}")
 
 
 def work():
-    failed = 0
+    failed, cfg = 0, json.loads(Path("config.json").read_text())
+    plain = lambda path: path.read_text().replace("**", "").replace("# ", "")
     for job in json.loads(JOBS.read_text()):
         for folder in ("out", "source"):
             subprocess.run(["rm", "-rf", folder], check=True)
         # The clip maker gets no Telegram or YouTube keys, and its output stays out of the public log.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_", "YOUTUBE_"))}
-        env |= {"VIDEO_URL": " ".join(job["links"]), "MESSAGE": job["text"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"],
-                "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
+        env |= {"VIDEO_URL": " ".join(job["links"]), "MESSAGE": job["text"], "CAMPAIGN_URL": job["campaign"],
+                "EXTRA_RULES": job["rules"], "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
         p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
-        reply = {"reply_parameters": {"message_id": job["message"]}}
-        clip, report = Path("out/clip.mp4"), Path("out/report.md")
-        if clip.exists() and report.exists():
-            if clip.stat().st_size < 49_000_000:
-                call("sendVideo", file=clip, chat_id=me(), supports_streaming="true", width=1080, height=1920)
-                note = ""
-            else:
-                note = "\n\nThe clip is too big for Telegram (over 50 MB)."
-            say(report.read_text().replace("**", "").replace("# ", "") + note, **reply)
-            say(put_on_youtube(clip), **reply)
-            state = progress()
-            finish(state, job["campaign"])
-            save(state)
-        else:
+        reply = {"reply_parameters": {"message_id": job["message"], "allow_sending_without_reply": True}}
+        clips = [f.parent for f in sorted(Path("out").glob("*/report.md"))]
+        if not clips:
             failed += 1
             last = [x for x in p.stderr.strip().splitlines() if x.strip()][-1:] or ["unknown reason"]
-            say("I couldn't make that clip: " + last[0] + "\n\nSend the links again to retry, or send: skip", **reply)
+            say("I couldn't make a clip: " + last[0] + "\n\nSend the links again to retry, or send: skip", **reply)
+            continue
+        state = progress()
+        for folder in clips:
+            if (folder / "clip.mp4").stat().st_size < 49_000_000:
+                call("sendVideo", file=folder / "clip.mp4", chat_id=me(), supports_streaming="true", width=1080, height=1920)
+            say(plain(folder / "report.md"))
+            say(put_on_youtube(folder, state, cfg))
+        if Path("out/summary.md").exists():
+            say(plain(Path("out/summary.md")), **reply)
+        finish(state, job["campaign"])
+        save(state)
+        print(f"Made {len(clips)} clips")
     print(f"Done, {failed} failed")
 
 

@@ -58,6 +58,20 @@ class Clip(unittest.TestCase):
         self.assertNotIn("\\p1", s)
         self.assertNotIn("\\b1", s)
 
+    def test_moments_never_overlap(self):
+        from unittest import mock
+        words = [{"text": "word.", "start": i * 5, "end": i * 5 + 4.9} for i in range(60)]
+        moments = [{"idea": "a", "first_line": 0, "last_line": 5, "score": 90}, {"idea": "b", "first_line": 3, "last_line": 8, "score": 85},
+                   {"idea": "c", "first_line": 20, "last_line": 25, "score": 80}, {"idea": "weak", "first_line": 40, "last_line": 45, "score": 20}]
+        cfg = {"max_ai_windows": 6, "min_score_for_extra_clips": 60}
+        with mock.patch.object(mc, "probe", lambda v: {"seconds": 300, "audio": True, "width": 9}), \
+                mock.patch.object(mc, "transcribe", lambda v, c: words), mock.patch.object(mc, "pick_moments", lambda *a: moments), \
+                mock.patch.object(mc, "pick_ending", lambda c, i, ln, f, last, *a: last), \
+                mock.patch.object(mc, "write_words", lambda *a: {"hook": "h", "title": "t", "description": "d"}), \
+                mock.patch.dict(os.environ, {"PEAKS": "", "YOUTUBE_URL": ""}):
+            got = [p[2]["idea"] for p in mc.choose(cfg, "v", mc.NO_RULES, "", 15, 58, 3, True)]
+        self.assertEqual(got, ["a", "c"])
+
     def test_merge_rules_keeps_strictest(self):
         m = mc.merge_rules([{**mc.NO_RULES, "max_seconds": 60, "forbidden_phrases": ["free"], "brand": "X"},
                             {**mc.NO_RULES, "max_seconds": 30, "min_seconds": 10, "clip_only": False, "forbidden_phrases": ["Free", "win"]}])

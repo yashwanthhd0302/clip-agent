@@ -94,7 +94,7 @@ class Queue(unittest.TestCase):
         self.assertEqual([(j["campaign"], j["links"]) for j in jobs], [("u3", [DRIVE + "1", DRIVE + "2"])])
         bot.send_next()
         self.assertEqual(bot.progress()["current"], "u3")  # not finished until the clip is made
-        self.message("Skip")
+        self.message("Skip this one")
         bot.send_next()
         self.assertEqual(bot.progress()["current"], "u0")
         self.message("skip")
@@ -103,6 +103,13 @@ class Queue(unittest.TestCase):
         bot.send_next()
         bot.send_next()
         self.assertEqual(sum("all the good campaigns" in t for t in self.sent), 1)
+
+    def test_slots_are_spread_out(self):
+        from datetime import datetime, timezone
+        cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"]}, {}
+        now = datetime(2026, 12, 25, 6, 0, tzinfo=timezone.utc)
+        got = [bot.next_slot(state, cfg, now).strftime("%d %H") for _ in range(4)]
+        self.assertEqual(got, ["25 08", "25 13", "25 19", "26 08"])
 
     def test_closed_campaign_moves_on(self):
         self.fill()
