@@ -8,12 +8,12 @@ Finds paid clipping campaigns on [Content Rewards](https://contentrewards.com), 
 
 1. The Telegram bot sends **one** campaign.
 2. Join it on Content Rewards. This can't be automated.
-3. Send the bot **all** the links the campaign gives, in one message. No need to use Reply. If the video is also on YouTube, add that link too, or the best moment, like `peak 12:34`.
+3. Send the bot **all** the links the campaign gives, and paste the text shown there under them (Brief, Content requirements, Creator requirements). Text sent later is added to the links sent before. If the video is also on YouTube, add that link too, or the best moment, like `peak 12:34`.
 4. The bot makes up to three clips from different moments and uploads them to YouTube. Each one is set to go public by itself, at least three hours later.
 5. Watch each clip before its time, along with the "Check yourself" points. To stop one, set it to Private or delete it in YouTube Studio.
 6. When a clip is public, the bot sends its link. Submit it on the campaign page.
 
-If Google pauses a file because too many people downloaded it, the bot sets that campaign aside, moves on, and tries again by itself after about a day, up to three times. For other failures, send `Retry`. While clips are being made, one Telegram message keeps showing the current step. Send `Skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
+If Google pauses a file because too many people downloaded it, the bot sets that campaign aside, moves on, and tries again by itself after about a day, up to three times. For other failures, send `Retry`. Send `Stop` to stop a job that is running, and `Status` to see which campaign is waiting. While clips are being made, one Telegram message keeps showing the current step. Send `Skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
 
 ## How it works
 
@@ -59,7 +59,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Moment:** YouTube's "most replayed" graph when a YouTube link is given and the lengths match. Otherwise the transcript. Without talking, the busiest stretches are shown to a vision model.
 - **Big files:** when the replay graph (or a typed `peak`) can be used, only a few minutes around each peak are fetched. The whole file is downloaded only if that isn't possible.
 - **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
-- **Automatic publishing**, chosen by the owner after checking the first real clips. The bot leaves a clip private if a link couldn't be opened, the rules were too long to read, or there were no rules. Set `auto_schedule` to `false` to turn it off.
+- **Automatic publishing**, chosen by the owner after checking the first real clips. The bot leaves a clip private if a link couldn't be opened, the campaign has requirements hidden until you join and none were pasted, the rules were too long to read, or there were no rules. Set `auto_schedule` to `false` to turn it off.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
 - **No downloading from YouTube:** it is against YouTube's terms. Footage comes from the campaign's own links.
 - **Groq limits:** calls are spaced to stay under 10 requests and 8,000 tokens a minute, and clips are made one at a time. The daily limit is 100 requests.

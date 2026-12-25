@@ -32,9 +32,12 @@ import youtube
 PAGE = re.compile(re.escape(cc.SITE) + r"/c/campaigns/[0-9a-f-]{36}")
 LINK = re.compile(r"https://\S+")
 YOUTUBE = re.compile(r"https://(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)/")
+SOCIAL = re.compile(r"https://(?:[\w-]+\.)?(?:instagram|tiktok|twitter|x|discord|facebook|whop|linkedin)\.(?:com|gg)(?:/|$)")  # mentioned in rules, never footage
 QUEUE, PROGRESS, JOBS = Path("queue.json"), Path("progress.json"), Path("jobs.json")
-HELP = ("Join it, then send me every link the campaign gives you, all in one message. I'll work out which are rules and "
-        "which are footage. If the video is on YouTube too, add that link.\n\nNot interested? Send: Skip")
+HELP = ("Join it, then send me every link the campaign gives you. Under the links, paste the text you see there: Brief, "
+        "Content requirements, Creator requirements. If the video is on YouTube too, add that link.\n\n"
+        "Commands: Stop, Retry, Skip, Status")
+COMMAND = re.compile(r"/?(stop|cancel|retry|skip|next|status)\b", re.I)
 
 
 def call(method, file=None, **data):
@@ -182,6 +185,8 @@ def read_request(message, current=""):
     """A job from one message, "which" if it has links but no campaign, or None.
     Without a campaign link or a reply to one, it is about the campaign sent last."""
     text, older = message.get("text", ""), message.get("reply_to_message", {})
+    if COMMAND.match(text.strip()) and not LINK.search(text) and len(text) < 40 and not older:
+        return None
     if re.match(r"/?retry\b", text.strip(), re.I) and LINK.search(older.get("text", "")):
         return read_request({**older, "message_id": message["message_id"]}, current)
     parent = older.get("text", "")
@@ -189,9 +194,9 @@ def read_request(message, current=""):
     page = PAGE.search(text) or PAGE.search(parent)
     links = list(dict.fromkeys(u.rstrip(".,)") for u in LINK.findall(text) + hidden if not u.startswith(cc.SITE)))
     youtube = " ".join([u for u in links if YOUTUBE.match(u)][:4])
-    files = [u for u in links if not YOUTUBE.match(u)][:10]
+    files = [u for u in links if not YOUTUBE.match(u) and not SOCIAL.match(u)][:10]
     peak = re.search(r"\bpeaks?\b:?((?:[\s,]+(?:and\s+)?\d+(?::\d\d)+)+)", text, re.I)
-    if not files:
+    if not files and not ((current or page) and len(text.strip()) > 60):
         return None
     page = page.group(0) if page else current
     if not page:
@@ -210,6 +215,14 @@ def links_again(numbers):
         call("deleteMessage", chat_id=me(), message_id=m["message_id"])
         found.append({**m, "message_id": number, "reply_to_message": {}})
     return found
+
+
+def again(entry, campaign):
+    """What the owner sent before for a campaign, read again."""
+    if not campaign:
+        return []
+    old = [read_request(x, campaign) for x in links_again(entry.get("link_messages", []))]
+    return [j for j in old if isinstance(j, dict)]
 
 
 def join_jobs(jobs):
@@ -234,23 +247,28 @@ def fetch():
         if m.get("chat", {}).get("id") != me():
             continue  # strangers get no answer
         text = m.get("text", "").strip()
+        command = COMMAND.match(text) if len(text) < 40 else None
+        word = command.group(1).lower() if command else ""
         job = read_request(m, state["current"])
-        if not job and re.match(r"/?retry\b", text, re.I):
-            old = [read_request(x, state["current"]) for x in links_again(state.get("link_messages", []))] if state["current"] else []
-            jobs += [j for j in old if isinstance(j, dict)]
-            if not old:
-                say("I don't have your links for this campaign. Please send them again, all in one message.")
+        if word in ("stop", "cancel"):
+            if u["update_id"] > state.get("stop_seen", -1):  # otherwise the running job already obeyed it
+                jobs.clear()
+                say("OK, nothing is running. Send the links again, or: Retry, Skip")
+        elif word == "retry" and not job:
+            jobs += again(state, state["current"])
+            if not jobs:
+                say("I don't have your links for this campaign. Please send them again.")
         elif job == "which":
             say("Which campaign is this for? Please send it again as a reply to that campaign's message.",
                 reply_parameters={"message_id": m["message_id"]})
         elif job:
             jobs.append(job)
             if job["campaign"] == state["current"]:
-                source = m["reply_to_message"]["message_id"] if re.match(r"/?retry\b", text, re.I) else m["message_id"]
-                state["link_messages"] = (state.get("link_messages", []) + [source])[-5:]
-        elif re.match(r"/?(?:skip|next)\b", text, re.I) and len(text) < 40 and state["current"]:
+                source = m["reply_to_message"]["message_id"] if word == "retry" else m["message_id"]
+                state["link_messages"] = list(dict.fromkeys(state.get("link_messages", []) + [source]))[-8:]
+        elif word in ("skip", "next") and state["current"]:
             finish(state, state["current"])
-        elif re.match(r"/?status\b", text, re.I):
+        elif word == "status":
             if state["current"]:
                 have = "I have its links. Send Retry to make the clips again." if state.get("link_messages") else "I'm waiting for its links."
                 say(f"Nothing is running. Current campaign: {state['current']}\n{have}")
@@ -264,21 +282,41 @@ def fetch():
     for entry in state.get("parked", []):
         if datetime.fromisoformat(entry["until"]) <= now and len(jobs) < 3:
             entry["until"] = (now + timedelta(hours=25)).isoformat()  # so a crash can't repeat it all day
-            jobs += [j for x in links_again(entry["link_messages"]) if isinstance(j := read_request(x, entry["url"]), dict)]
+            jobs += again(entry, entry["url"])
     save(state)
     jobs = join_jobs(jobs)
+    for j in jobs:
+        if not j["links"] and j["campaign"] == state["current"]:  # only text: it completes what was sent before
+            j.update(join_jobs(again(state, state["current"]) + [j])[0])
+    if any(not j["links"] for j in jobs):
+        say("Got the text. I'll use it as this campaign's rules. Now send me the links.")
+    jobs = [j for j in jobs if j["links"]]
     if len(jobs) > 3:
         say("I'll do the first 3. Please send the others again after that.")
     jobs = jobs[:3]
     for j in jobs:
-        say("Got it. I'm making up to 3 clips now. A long video can take an hour or more.", reply_parameters={"message_id": j["message"]})
+        rules = "I have the rules you pasted. " if len(j["rules"]) >= 60 else ""
+        say(f"Got it. {rules}I'm making up to 3 clips now. To stop me, send: Stop", reply_parameters={"message_id": j["message"]})
     if confused and not jobs:
-        say("I can't chat, I only understand links, Retry, Skip and Status. " + HELP)
+        say("I can't chat. " + HELP)
     JOBS.write_text(json.dumps(jobs))
     print(f"{len(jobs)} clips requested")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"jobs={len(jobs)}\n")
+
+
+def stop_wanted(state):
+    """Whether the owner sent Stop while a job runs. Reads messages without marking them handled: fetch() does that later."""
+    found = [u["update_id"] for u in quietly(call, "getUpdates", allowed_updates=["message"]) or []
+             if u.get("message", {}).get("chat", {}).get("id") == me()
+             and re.match(r"/?(?:stop|cancel)\b", u["message"].get("text", "").strip(), re.I)
+             and u["update_id"] > state.get("stop_seen", -1)]
+    if not found:
+        return False
+    state["stop_seen"] = max(found)
+    save(state)
+    return True
 
 
 def next_slot(state, cfg, now=None):
@@ -340,11 +378,12 @@ def tell_published():
         save(state)
 
 
-def run_with_status(env):
-    """Run the clip maker, and keep one Telegram message up to date with what it is doing."""
+def run_with_status(env, state):
+    """Run the clip maker, and keep one Telegram message up to date with what it is doing.
+    Returns what went wrong, or "stopped" when the owner said so."""
     note = Path("status.txt")
     note.write_text("Starting")
-    began, shown, board = time.time(), "", say("Status: Starting")["message_id"]
+    began, shown, board = time.time(), "", (quietly(say, "Status: Starting") or {}).get("message_id")
 
     def show(text):
         minutes = int((time.time() - began) / 60)
@@ -358,6 +397,11 @@ def run_with_status(env):
         last = 0
         while p.poll() is None:
             time.sleep(3)
+            if stop_wanted(state):
+                p.kill()
+                p.wait()
+                show("Stopped by you")
+                return "stopped"
             now = note.read_text(encoding="utf-8")
             if now and (now != shown or time.time() - last > 120):
                 show(now)
@@ -382,7 +426,12 @@ def work():
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_", "YOUTUBE_"))}
         env |= {"VIDEO_URL": " ".join(job["links"]), "MESSAGE": job["text"], "CAMPAIGN_URL": job["campaign"],
                 "EXTRA_RULES": job["rules"], "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
-        error = run_with_status(env)
+        state = progress()
+        error = run_with_status(env, state)
+        if error == "stopped":
+            quietly(say, "Stopped. Nothing was uploaded. Send the links and rules again, or: Retry, Skip")
+            print("Stopped by the owner")
+            return
         reply = {"reply_parameters": {"message_id": job["message"], "allow_sending_without_reply": True}}
         clips = [f.parent for f in sorted(Path("out").glob("*/report.md"))]
         if not clips:
@@ -406,6 +455,9 @@ def work():
         lines = []
         for folder in clips:
             facts = json.loads((folder / "details.json").read_text())
+            if stop_wanted(state):
+                lines.append("Stopped by you. The clips not listed here were not uploaded.")
+                break
             result, safe = put_on_youtube(folder, state, cfg, job["campaign"])
             save(state)
             lines.append(f"{folder.name}. {facts['title']}\nHook: {facts['hook']}\n{result}")

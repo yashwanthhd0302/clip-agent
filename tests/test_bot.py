@@ -19,7 +19,8 @@ class Bot(unittest.TestCase):
         self.assertEqual((j["campaign"], j["links"], j["rules"]), (PAGE, [DRIVE], "No swearing"))
         j = bot.read_request({"message_id": 5, "text": f"{PAGE} https://youtu.be/abc {DRIVE} peak 12:34, 1:02:03\nTag @x at 5:30"})
         self.assertEqual((j["links"], j["youtube"], j["peaks"], j["rules"]), ([DRIVE], "https://youtu.be/abc", "12:34, 1:02:03", "Tag @x at 5:30"))
-        self.assertIsNone(bot.read_request({"message_id": 5, "text": PAGE + " https://youtu.be/abc"}))
+        self.assertEqual(bot.read_request({"message_id": 5, "text": PAGE + " https://youtu.be/abc"})["links"], [])
+        self.assertEqual(bot.read_request({"message_id": 5, "text": f"{PAGE} {DRIVE} tag https://www.instagram.com/brand"})["links"], [DRIVE])
         self.assertIsNone(bot.read_request({"message_id": 5, "text": "hi"}))
         self.assertEqual(bot.read_request({"message_id": 5, "text": DRIVE}), "which")
         j = bot.read_request({"message_id": 5, "text": f"Rules {DRIVE}1\nAll content", "reply_to_message": {"text": PAGE},
@@ -127,8 +128,8 @@ class Queue(unittest.TestCase):
         with open("make_clip.py", "w") as f:
             f.write("import sys, time, pathlib\npathlib.Path('status.txt').write_text('Listening')\ntime.sleep(4)\nsys.exit('it is private')")
         seen = []
-        with mock.patch.object(bot, "say", lambda t, **k: {"message_id": 1}), mock.patch.object(bot, "call", lambda m, **k: seen.append(k["text"])):
-            self.assertEqual(bot.run_with_status(dict(os.environ)), "it is private")
+        with mock.patch.object(bot, "say", lambda t, **k: {"message_id": 1}), mock.patch.object(bot, "call", lambda m, **k: seen.append(k["text"]) if "text" in k else []):
+            self.assertEqual(bot.run_with_status(dict(os.environ), {}), "it is private")
         self.assertTrue(any("Listening" in t for t in seen))
         self.assertIn("Stopped", seen[-1])
 
@@ -154,6 +155,36 @@ class Queue(unittest.TestCase):
         self.assertTrue(bot.park(state, "u3") and bot.park(state, "u3"))
         self.assertFalse(bot.park(state, "u3"))  # gives up after three tries
         self.assertEqual(state["current"], "u0")
+
+    def test_stop_while_running(self):
+        with open("make_clip.py", "w") as f:
+            f.write("import time; time.sleep(60)")
+        stop = [{"update_id": 8, "message": {"message_id": 8, "chat": {"id": 42}, "text": "stop"}}]
+        with mock.patch.object(bot, "call", lambda m, **k: stop if m == "getUpdates" else None):
+            self.assertEqual(bot.run_with_status(dict(os.environ), bot.progress()), "stopped")
+        self.sent.clear()
+        self.updates = stop
+        bot.fetch()  # the same Stop must not be answered twice
+        self.assertEqual(self.sent, [])
+
+    def test_stop_cancels_links_sent_before_it(self):
+        self.fill()
+        bot.send_next()
+        self.assertEqual(self.message(DRIVE, "Stop"), [])
+
+    def test_rules_sent_later_join_the_links(self):
+        self.fill()
+        bot.send_next()
+        self.message(DRIVE)
+        rules = "Brief: clips must feel honest and hopeful. Content requirements: tag @someone and never mention prices."
+        old = {"message_id": 50, "chat": {"id": 42}, "text": DRIVE}
+        new = [{"update_id": 9, "message": {"message_id": 9, "chat": {"id": 42}, "text": rules}}]
+        with mock.patch.object(bot, "call", lambda m, **k: old if m == "forwardMessage" else new):
+            bot.fetch()
+        with open("jobs.json") as f:
+            jobs = json.load(f)
+        self.assertEqual([j["links"] for j in jobs], [[DRIVE]])
+        self.assertIn("never mention prices", jobs[0]["rules"])
 
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
@@ -196,7 +227,7 @@ class Queue(unittest.TestCase):
         self.write("config.json", cfg)
         self.message(DRIVE)
 
-        def maker(env):
+        def maker(env, state):
             for n in "12":
                 os.makedirs(f"out/{n}")
                 self.write(f"out/{n}/details.json", {"title": "t", "hook": "h", "problems": [], "hold": []})

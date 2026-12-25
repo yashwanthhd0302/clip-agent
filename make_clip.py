@@ -690,6 +690,9 @@ def main():
     hold = list(trouble)  # reasons not to publish without a person: some rules may be unread
     if any("only read the first part" in x for x in rules["needs_human"]):
         hold.append("The rules were too long to read completely")
+    hidden = campaign and "some rules hidden until you join" in campaign["warnings"]
+    if hidden and len(os.environ.get("EXTRA_RULES", "").strip()) < 60:
+        hold.append("This campaign has requirements you only see after joining, and you didn't paste them.")
     if not (campaign or extra):
         hold.append("There were no rules to check against")
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
