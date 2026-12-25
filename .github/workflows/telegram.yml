@@ -18,7 +18,7 @@ jobs:
       - id: fetch
         run: |
           echo '[{"campaign":"","video":"https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_01.mp4","message":1,"rules":"","youtube":"","peaks":"2:05"}]' > jobs.json
-          python3 -c "import bot;bot.say('Test: new sample with the softer hook, built around a chosen moment (2:05). Nothing is posted anywhere.')"
+          python3 -c "import bot;bot.say('Test: new sample ending when its one story is complete, built around 2:05. Nothing is posted anywhere.')"
           echo jobs=1 >> $GITHUB_OUTPUT
       - uses: actions/setup-python@v5
         if: steps.fetch.outputs.jobs != '0'

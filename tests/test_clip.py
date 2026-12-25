@@ -29,9 +29,9 @@ class Clip(unittest.TestCase):
         from unittest import mock
         lines = [{"start": i * 6, "end": i * 6 + 5, "text": "x"} for i in range(20)]
         with mock.patch.object(mc, "ask", lambda *a: {"finish": "x", "last_line": 5}):
-            self.assertEqual(mc.pick_ending(CFG, lines, 1, 3, 20, 58), 5)
+            self.assertEqual(mc.pick_ending(CFG, "idea", lines, 1, 3, 20, 58), 5)
         with mock.patch.object(mc, "ask", lambda *a: {"finish": "x", "last_line": 19}):
-            self.assertEqual(mc.pick_ending(CFG, lines, 1, 3, 20, 58), 3)
+            self.assertEqual(mc.pick_ending(CFG, "idea", lines, 1, 3, 20, 58), 3)
 
     def test_peaks(self):
         heat = [{"start_time": i * 10, "end_time": i * 10 + 10, "value": v} for i, v in enumerate([1, .1, .2, .9, .8, .1, .1, .1, .1, .1, .1, .7])]
