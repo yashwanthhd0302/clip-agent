@@ -9,8 +9,8 @@ Finds paid clipping campaigns on [Content Rewards](https://contentrewards.com), 
 1. The Telegram bot sends **one** campaign.
 2. Join it on Content Rewards. This can't be automated.
 3. Send the bot **all** the links the campaign gives, in one message. No need to use Reply. If the video is also on YouTube, add that link too, or the best moment, like `peak 12:34`.
-4. The bot makes the clip, uploads it to YouTube as **private**, and sends the link.
-5. Check the clip and the "Check yourself" points, make it public in YouTube Studio, and submit the YouTube link on the campaign page.
+4. The bot makes up to three clips from different moments, uploads them to YouTube as **private**, and sends the links with a good posting time for each.
+5. Check each clip and the "Check yourself" points, schedule it in YouTube Studio, and submit its YouTube link on the campaign page once it is public.
 
 Send `skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
 
@@ -37,7 +37,8 @@ Send `skip` to pass on a campaign. The next one comes after a clip is made or a 
 
 - `looking_for`: what the owner wants, in plain words. Change this text to get different campaigns. `min_fit` (0-10) sets how strict the AI is.
 - `min_rate_per_1k_usd`, `min_budget_left_usd`, `max_creators`, `max_age_months`, `max_views_before_first_payout`, `skip_topics`: the plain filter.
-- `clip`: AI models, clip length limits, and Groq's per-minute limits.
+- `post_times_us_eastern`, `owner_timezone`: the suggested posting times.
+- `clip`: number of clips per campaign, AI models, clip length limits, and Groq's per-minute limits.
 
 ## Secrets
 
@@ -52,6 +53,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Plain code wherever possible.** AI only where wording or taste is involved, and code checks its answers.
 - **Taste:** one person telling their own story and what it taught them (the model was a NASA astronaut interview), then motivation, business and founder podcasts. No toys, games or product demos.
 - **Clips:** one idea, no forced length (15-58 seconds), open on the strongest line, end when the story feels complete, end tight so it loops. The hook asks what the ending answers.
+- **Three clips per campaign, spread over the day** at US morning, afternoon and evening, all in one niche. A second or third clip is only made if its moment scores well enough.
 - **Look:** hook on screen the whole time as plain white text on a darkened blurred background, no box. Captions of up to 3 words with the spoken word in yellow. The first frame carries the hook, so it works as the thumbnail.
 - **Moment:** YouTube's "most replayed" graph when a YouTube link is given and the lengths match. Otherwise the transcript. Without talking, the busiest stretches are shown to a vision model.
 - **Private uploads:** the AI can misread rules, and a wrong public post can cost payouts or the account. Going public stays a human step for now.

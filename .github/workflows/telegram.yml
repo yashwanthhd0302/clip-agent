@@ -25,6 +25,7 @@ jobs:
           python-version: "3.12"
       - if: steps.fetch.outputs.jobs != '0'
         run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc  # room for 4K footage
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
           pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
       - if: steps.fetch.outputs.jobs != '0'

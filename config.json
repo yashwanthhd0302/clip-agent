@@ -33,8 +33,16 @@
     "groq_requests_per_minute": 8,
     "groq_tokens_per_minute": 7500,
     "vision_model": "qwen/qwen3.8-27b",
-    "visual_clip_seconds": 20
+    "visual_clip_seconds": 20,
+    "clips_per_campaign": 3,
+    "min_score_for_extra_clips": 60
   },
   "looking_for": "Best of all: one person telling their own life story and what it taught them, like an astronaut explaining in an interview how hard work got them there. Also podcasts, interviews, talks or vlogs where a person speaks and says something motivating or useful: motivation, mindset, self-improvement, success stories, business, founders, money, careers. Not wanted: toys, games, apps, product demos, films, music, sport, politics, religion, news.",
-  "min_fit": 7
+  "min_fit": 7,
+  "owner_timezone": "Asia/Kolkata",
+  "post_times_us_eastern": [
+    "08:00",
+    "13:00",
+    "19:00"
+  ]
 }
