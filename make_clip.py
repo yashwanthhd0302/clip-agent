@@ -76,18 +76,18 @@ class Pace:
 PACE = None
 
 
-def ask(cfg, system, user, schema, images=(), tools=None):
-    """One question to the AI. With `schema` the answer has that shape. With `tools` it must pick one: (name, arguments)."""
+def ask(cfg, system, user, schema, images=(), tools=None, must=""):
+    """One question to the AI. With `schema` the answer has that shape. With `tools` it must pick one: (name, arguments); `must` names the only one allowed."""
     global PACE
     PACE = PACE or Pace(cfg["groq_requests_per_minute"], cfg["groq_tokens_per_minute"])
-    guess = len((system + user + json.dumps(schema or tools)).encode()) // 3 + (most := 1500 if images else ANSWER_TOKENS) + 2100 * len(images)
+    guess = len((system + user + json.dumps(schema or tools)).encode()) // 3 + (most := 1500 if images or tools else ANSWER_TOKENS) + 2100 * len(images)
     content = [{"type": "text", "text": user}] + [{"type": "image_url", "image_url": {
         "url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}} for i in images] if images else user
     body = json.dumps({
         "model": cfg["vision_model"] if images else cfg["ai_model"], "temperature": 0.3,
-        "max_completion_tokens": most, **({} if images else {"reasoning_effort": "medium"}),
+        "max_completion_tokens": most, **({} if images else {"reasoning_effort": "low" if tools else "medium"}),
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
-        **({"tools": tools, "tool_choice": "required", "parallel_tool_calls": False} if tools else
+        **({"tools": tools, "tool_choice": {"type": "function", "function": {"name": must}} if must else "required", "parallel_tool_calls": False} if tools else
            {"response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}}}),
     }).encode()
     for attempt in range(6):
@@ -657,19 +657,6 @@ def open_all(links, message):
     return items, trouble
 
 
-def gather(cfg, links, message):
-    """Without the agent. Returns all files, the videos to cut (best first), example clips, and what went wrong."""
-    items, trouble = open_all(links, message)
-    videos = sum(i["video"] for i in items)
-    print(f"Found {len(items)} files, {videos} videos")
-    if not videos:
-        kinds = sorted({(i["mime"] or Path(i["name"]).suffix or "unknown").split(".")[-1] for i in items})
-        seen = ", ".join(i["name"] for i in items if i["name"])[:300]
-        sys.exit("I found no video behind those links. " + (f"File types: {', '.join(kinds)}. I only saw: {seen}. " if seen else "") + " ".join(trouble))
-    footage, examples = sort_links(cfg, items, message) if videos > 1 else ([i for i in items if i["video"]], [])
-    return items, footage, examples, trouble
-
-
 def investigate(cfg, links, message, campaign):
     """Let the agent explore. If it fails for any reason, the simple way still works."""
     import agent
@@ -682,7 +669,9 @@ def investigate(cfg, links, message, campaign):
         if "daily limit" in str(e):
             raise
         print("The agent gave up:", type(e).__name__, str(e)[:200])
-        items, footage, examples, trouble = gather(cfg, links, message)
+        if not any(i["video"] for i in items):
+            sys.exit("I found no video to cut, and I couldn't work out where it is. " + " ".join(trouble))
+        footage, examples = sort_links(cfg, items, message)  # with everything the agent found so far
         return {"items": items, "footage": footage, "examples": examples, "trouble": trouble}
     if not plan["footage"]:
         names = ", ".join(i["name"] for i in items if i["name"])[:300]

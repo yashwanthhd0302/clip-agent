@@ -20,7 +20,7 @@ class Agent(unittest.TestCase):
     def explore(self, items, steps):
         self.seen = []
         todo = iter(steps)
-        with mock.patch.object(mc, "ask", lambda c, s, user, schema, tools: self.seen.append(user) or next(todo)):
+        with mock.patch.object(mc, "ask", lambda c, s, user, schema, tools, must: self.seen.append(user) or next(todo)):
             return agent.explore({"agent_turns": 7}, items, ["https://drive.google.com/drive/folders/x"], "msg", None)
 
     def test_follows_a_link_hidden_in_a_document(self):
@@ -28,7 +28,7 @@ class Agent(unittest.TestCase):
         hidden = "https://drive.google.com/drive/folders/hiddenfolder123"
         steps = [step("read_document", 0), step("open_link", 1), step("check_video", 1), step("finish", footage=[1, 0, 99], watermark=2,
                  moments=[{"file": 1, "time": "12:34"}, {"file": 1, "time": "soon"}], wishes="hopeful")]
-        with mock.patch.object(src, "google_doc", lambda k: "Footage is here. Watch https://youtu.be/abc"), \
+        with mock.patch.object(src, "google_doc", lambda k: f"Danny's footage: {hidden} Watch https://youtu.be/abc\n4:10 the comeback story"), \
                 mock.patch.object(src, "links_in", lambda i: [hidden, "https://youtu.be/abc", "https://evil.example/x"]), \
                 mock.patch.object(src, "list_folder", lambda k: [("v", "Danny full", "video/mp4", ()), ("w", "Watermark", "image/png", ())]), \
                 mock.patch.object(src, "remote", lambda i: "https://x"), \
@@ -39,6 +39,8 @@ class Agent(unittest.TestCase):
         self.assertTrue(src.belongs(items[0], plan["footage"][0]))  # Danny's rules still apply to it
         self.assertNotIn("evil.example", "".join(self.seen))
         self.assertIn("10.0 minutes", self.seen[-1])
+        self.assertIn("4:10 the comeback story", self.seen[-1])
+        self.assertIn("NOT OPENED from Start here: Danny's footage:", self.seen[1])
 
     def test_survives_mistakes_and_running_out_of_turns(self):
         items = [src.item("a.mp4", "all", "a", folder=(0,))]
@@ -49,8 +51,8 @@ class Agent(unittest.TestCase):
         items = [src.item(f"A rather long file name number {n}", "library/some folder", str(n), mime="video/mp4", folder=(0,)) for n in range(400)]
         s = agent.Scout({}, items, ["https://drive.google.com/x"] * 20, "m" * 5000, {"title": "t" * 80, "own_text": "o" * 5000})
         s.notes = "n" * 9000
-        with mock.patch.object(mc, "ask", lambda c, system, user, schema, tools: len((system + user + mc.json.dumps(tools)).encode())):
-            self.assertLess(s.step(5, "r" * 9000) // 3 + mc.ANSWER_TOKENS, 7900)
+        with mock.patch.object(mc, "ask", lambda c, system, user, schema, tools, must: len((system + user + mc.json.dumps(tools)).encode())):
+            self.assertLess(s.step(5, "r" * 9000) // 3 + 1500, 6500)
 
     def test_clip_maker_falls_back_when_the_agent_fails(self):
         two = [src.item("a.mp4", "x", "a"), src.item("b.mp4", "x", "b")]
