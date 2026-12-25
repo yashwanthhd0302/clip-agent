@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 
 import check_campaigns as cc
+import youtube
 
 PAGE = re.compile(re.escape(cc.SITE) + r"/c/campaigns/[0-9a-f-]{36}")
 LINK = re.compile(r"https://\S+")
@@ -129,18 +130,34 @@ def fetch():
             f.write(f"jobs={len(jobs)}\n")
 
 
+def put_on_youtube(clip):
+    """Private upload with everything filled in, and what to do next."""
+    if not os.environ.get("YOUTUBE_REFRESH_TOKEN"):
+        return "Not uploaded: the YouTube secrets are missing."
+    facts = json.loads(Path("out/details.json").read_text())
+    if facts["problems"]:
+        return "Not uploaded to YouTube, because the clip has problems. See above."
+    try:
+        key, privacy = youtube.upload(clip, facts)
+    except youtube.UploadFailed as e:
+        return f"The clip is ready, but the upload failed: {e}"
+    return (f"Uploaded to YouTube as {privacy}, with the title, description and paid promotion label filled in.\n\n"
+            f"Check it and make it public here: https://studio.youtube.com/video/{key}/edit\n\n"
+            f"Then submit this link on the campaign page: https://www.youtube.com/shorts/{key}")
+
+
 def work():
     failed = 0
     for job in json.loads(JOBS.read_text()):
         for folder in ("out", "source"):
             subprocess.run(["rm", "-rf", folder], check=True)
-        # The clip maker gets no Telegram keys, and its output stays out of the public log.
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_"))}
+        # The clip maker gets no Telegram or YouTube keys, and its output stays out of the public log.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("TELEGRAM", "GITHUB_", "YOUTUBE_"))}
         env |= {"VIDEO_URL": " ".join(job["links"]), "MESSAGE": job["text"], "CAMPAIGN_URL": job["campaign"], "EXTRA_RULES": job["rules"],
                 "YOUTUBE_URL": job["youtube"], "PEAKS": job["peaks"]}
         p = subprocess.run([sys.executable, "make_clip.py"], env=env, capture_output=True, text=True)
         reply = {}
-        print('TEMPOUT', p.stdout[-4500:], p.stderr[-1500:])
+        print('TEMPOUT', p.stdout[-2500:], p.stderr[-1500:])
         clip, report = Path("out/clip.mp4"), Path("out/report.md")
         if clip.exists() and report.exists():
             if clip.stat().st_size < 49_000_000:
@@ -149,6 +166,7 @@ def work():
             else:
                 note = "\n\nThe clip is too big for Telegram (over 50 MB)."
             say(report.read_text().replace("**", "").replace("# ", "") + note, **reply)
+            r = put_on_youtube(clip); say(r); print("YT", r[:200].replace("\n", " "))
         else:
             failed += 1
             last = [x for x in p.stderr.strip().splitlines() if x.strip()][-1:] or ["unknown reason"]

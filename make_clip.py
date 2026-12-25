@@ -71,12 +71,12 @@ PACE = None
 def ask(cfg, system, user, schema, images=()):
     global PACE
     PACE = PACE or Pace(cfg["groq_requests_per_minute"], cfg["groq_tokens_per_minute"])
-    guess = len((system + user + json.dumps(schema)).encode()) // 3 + ANSWER_TOKENS + 2100 * len(images)
+    guess = len((system + user + json.dumps(schema)).encode()) // 3 + (most := 1500 if images else ANSWER_TOKENS) + 2100 * len(images)
     content = [{"type": "text", "text": user}] + [{"type": "image_url", "image_url": {
         "url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}} for i in images] if images else user
     body = json.dumps({
         "model": cfg["vision_model"] if images else cfg["ai_model"], "temperature": 0.3,
-        "max_completion_tokens": ANSWER_TOKENS, **({} if images else {"reasoning_effort": "medium"}),
+        "max_completion_tokens": most, **({} if images else {"reasoning_effort": "medium"}),
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}},
     }).encode()
@@ -97,7 +97,7 @@ def ask(cfg, system, user, schema, images=()):
                 sys.exit("Groq's daily limit is used up. Try again later.")
             if e.code not in (429, 500, 502, 503) or wait > 300 or attempt == 5:
                 sys.exit(f"Groq error {e.code}: {detail}")
-            print(f"Groq asked us to wait {wait:.0f}s")
+            print(f"Groq asked us to wait {wait:.0f}s ({e.code}: {detail[:200]})")
             time.sleep(wait + 1)
 
 
@@ -312,7 +312,7 @@ def sound(video):
     return data
 
 
-def liveliest(video, seconds, length, has_sound, peaks=(), count=3):
+def liveliest(video, seconds, length, has_sound, peaks=(), count=2):
     """Start times of the busiest stretches: the most movement and the loudest sound, well apart."""
     import numpy
     n = max(1, int(seconds))
@@ -615,7 +615,7 @@ def main():
         checks.append("This footage is silent, so add music the campaign allows")
     result = {"title": pick["title"][:100], "description": description, "hook": pick["hook"], "score": pick["score"],
               "source_start": round(start, 2), "source_end": round(end, 2), "campaign": page,
-              "problems": issues, "check_yourself": checks}
+              "problems": issues, "check_yourself": checks, "paid": bool(disclosure)}
     (OUT / "details.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     names = lambda group: ", ".join(cc.cell(i["name"] if i["video"] else f"{i['where']} ({i['name']})") for i in group[:4]) or "none"
     report = (f"# {'Clip ready' if not issues else 'Clip has problems'}\n\n**Title:** {cc.cell(result['title'])}\n\n"

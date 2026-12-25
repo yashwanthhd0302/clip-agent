@@ -11,6 +11,10 @@ jobs:
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,17 +23,6 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
           pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
-      - run: |
-          python - <<'P'
-          import sources
-          try:
-              r = sources.open_link("https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl", "x")
-              print("DRIVE", len(r), [(i["name"], len(i["text"])) for i in r][:6])
-          except Exception as e: print("DRIVE error", type(e).__name__, str(e)[:300])
-          P
-      - run: |
           cp testjobs.json jobs.json
-          python -c "import bot;bot.say('Test: three links sorted by the AI, using a public cartoon and made-up rules for a made-up brand. Do not post this one.')"
+          python -c "import bot;bot.say('Test: uploading a NASA sample to your YouTube channel as private, so only you can see it. You can delete it afterwards.')"
           python bot.py work
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
