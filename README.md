@@ -18,7 +18,7 @@ Nothing is posted to YouTube by this step. Needs the `GROQ_API_KEY` secret.
 
 ## Step 3: Telegram
 
-- After each check, the bot sends up to 5 new campaigns, best first.
+- After each check, the AI scores the new campaigns against `looking_for` in `config.json`, and the bot sends up to 5 that fit. Change that text to change what you get.
 - Join one on the site, then reply to its message with every link the campaign gives you. The AI sorts them into rules, footage and examples, and its report says how it sorted them.
 - The bot looks for replies about every 10 minutes (GitHub can be late), makes the clip and sends it back.
 
