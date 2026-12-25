@@ -90,6 +90,14 @@ def save(state):
     PROGRESS.write_text(json.dumps(state, indent=1) + "\n")
 
 
+def quietly(send, *args, **kwargs):
+    """For messages that are nice to have: a Telegram hiccup must never stop clips from being uploaded or saved."""
+    try:
+        return send(*args, **kwargs)
+    except (SystemExit, OSError) as e:
+        print("A Telegram message failed:", type(e).__name__)
+
+
 def me():
     return int(os.environ["TELEGRAM_CHAT_ID"].strip())
 
@@ -152,6 +160,7 @@ def queue():
 
 
 def send_next():
+    tell_published()
     state, waiting = progress(), load(QUEUE, {"queue": []})["queue"]
     if state["current"]:
         if not waiting or any(c["url"] == state["current"] for c in waiting):
@@ -275,7 +284,7 @@ def fetch():
 def next_slot(state, cfg, now=None):
     """The next free posting time. Remembered, so clips from different campaigns don't land together."""
     now = now or datetime.now(timezone.utc)
-    after = max(now + timedelta(hours=1), datetime.fromisoformat(state["last_slot"]) if state.get("last_slot") else now)
+    after = max(now + timedelta(hours=cfg["hours_to_check"]), datetime.fromisoformat(state["last_slot"]) if state.get("last_slot") else now)
     eastern = ZoneInfo("America/New_York")
     day = after.astimezone(eastern).date()
     for ahead in range(60):
@@ -287,22 +296,48 @@ def next_slot(state, cfg, now=None):
     return after
 
 
-def put_on_youtube(folder, state, cfg):
-    """Private upload with everything filled in, and what to do next."""
+def put_on_youtube(folder, state, cfg, campaign=""):
+    """Upload with everything filled in, set to go public by itself unless there is a reason to wait for the owner.
+    Returns a short line for the owner, and whether the clip is safely on YouTube."""
     if not os.environ.get("YOUTUBE_REFRESH_TOKEN"):
-        return "Not uploaded: the YouTube secrets are missing."
+        return "not uploaded: the YouTube secrets are missing.", False
     facts = json.loads((folder / "details.json").read_text())
     if facts["problems"]:
-        return "Not uploaded to YouTube, because this clip has problems. See above."
+        return "not uploaded: " + " ".join(facts["problems"]), False
+    before = state.get("last_slot")
+    slot = next_slot(state, cfg)
+    auto = cfg["auto_schedule"] and not facts["hold"]
     try:
-        key, privacy = youtube.upload(folder / "clip.mp4", facts)
-    except youtube.UploadFailed as e:
-        return f"The clip is ready, but the upload failed: {e}"
-    when = next_slot(state, cfg).astimezone(ZoneInfo(cfg["owner_timezone"]))
-    return (f"Clip {folder.name} is on YouTube as {privacy}, with the title, description and paid promotion label filled in.\n\n"
-            f"1. Check it, then choose Visibility > Schedule: https://studio.youtube.com/video/{key}/edit\n"
-            f"Good time to post: {when:%A %d %B, %I:%M %p} your time\n\n"
-            f"2. Once it's public, submit this on the campaign page: https://www.youtube.com/shorts/{key}")
+        key, scheduled = youtube.upload(folder / "clip.mp4", facts, slot if auto else None)
+    except (youtube.UploadFailed, OSError, KeyError, ValueError) as e:
+        state["last_slot"] = before  # keep that time free
+        return f"upload failed: {e if isinstance(e, youtube.UploadFailed) else 'YouTube gave an odd answer'}", False
+    when = f"{slot.astimezone(ZoneInfo(cfg['owner_timezone'])):%a %d %b, %I:%M %p}"
+    if scheduled:
+        state["scheduled"] = state.get("scheduled", []) + [{"id": key, "at": slot.astimezone(timezone.utc).isoformat(), "campaign": campaign}]
+        return f"goes public by itself on {when}", True
+    why = " ".join(facts["hold"]) if facts["hold"] else "YouTube didn't accept the publishing time." if auto else "Automatic scheduling is off."
+    return (f"PRIVATE, needs you. {why} Check it in the Studio app and schedule it, for example {when}. "
+            f"Link to submit once it's public: https://www.youtube.com/shorts/{key}"), True
+
+
+def tell_published():
+    """When a scheduled clip's time has come, check it is really public and remind the owner to submit it."""
+    state, now, rest = progress(), datetime.now(timezone.utc), []
+    for v in state.get("scheduled", []):
+        late = now - datetime.fromisoformat(v["at"])
+        public = youtube.is_public(v["id"]) if late > timedelta(minutes=5) else None
+        if public:
+            say(f"Your clip is public. Submit it now so its views count:\nhttps://www.youtube.com/shorts/{v['id']}\n\n"
+                f"Campaign page: {v['campaign']}")
+        elif late > timedelta(hours=2):
+            say(f"This clip should be public by now, but I can't see it. If you stopped it yourself, ignore this. "
+                f"Otherwise check it here: https://studio.youtube.com/video/{v['id']}/edit")
+        else:
+            rest.append(v)
+    if len(rest) != len(state.get("scheduled", [])):
+        state["scheduled"] = rest
+        save(state)
 
 
 def run_with_status(env):
@@ -353,26 +388,35 @@ def work():
         if not clips:
             failed += 1
             state = progress()
-            if "too many people" in error and park(state, job["campaign"]):
+            wait = ("Too many people downloaded that footage today, so Google has paused it." if "too many people" in error else
+                    "The AI has reached its daily limit." if "daily limit is used up" in error else "")
+            if wait and park(state, job["campaign"]):
                 save(state)
-                say("Too many people downloaded that footage today, so Google has paused it. I'll try again by myself in "
-                    "about a day. You don't need to do anything.", **reply)
+                quietly(say, wait + " I'll try again by myself in about a day. You don't need to do anything.", **reply)
                 print("Set aside for a day")
                 continue
-            say("I couldn't make a clip: " + error + "\n\nTo try again, send: Retry\nTo move on, send: Skip", **reply)
+            quietly(say, "I couldn't make a clip: " + error + "\n\nTo try again, send: Retry\nTo move on, send: Skip", **reply)
             print("Failed:", [r for r in REASONS if r in error])  # the log is public, so no names or rules
             continue
+        # From here on this campaign counts as done, so a crash can't make a Retry upload the same clips twice.
         state = progress()
-        for folder in clips:
-            if (folder / "clip.mp4").stat().st_size < 49_000_000:
-                call("sendVideo", file=folder / "clip.mp4", chat_id=me(), supports_streaming="true", width=1080, height=1920)
-            say(plain(folder / "report.md"))
-            say(put_on_youtube(folder, state, cfg))
-        if Path("out/summary.md").exists():
-            say(plain(Path("out/summary.md")), **reply)
         finish(state, job["campaign"])
         state["parked"] = [x for x in state.get("parked", []) if x["url"] != job["campaign"]]
         save(state)
+        lines = []
+        for folder in clips:
+            facts = json.loads((folder / "details.json").read_text())
+            result, safe = put_on_youtube(folder, state, cfg, job["campaign"])
+            save(state)
+            lines.append(f"{folder.name}. {facts['title']}\nHook: {facts['hook']}\n{result}")
+            if not safe and (folder / "clip.mp4").stat().st_size < 49_000_000:  # so the work isn't lost
+                quietly(call, "sendVideo", file=folder / "clip.mp4", chat_id=me(), supports_streaming="true", width=1080, height=1920)
+        text = f"{len(clips)} clip{'s' if len(clips) > 1 else ''} ready\n\n" + "\n\n".join(lines)
+        if state.get("scheduled"):
+            text += "\n\nTo stop one, set it to Private in the Studio app. I'll send each link when it's public."
+        quietly(say, text, **reply)
+        if Path("out/summary.md").exists():
+            quietly(say, plain(Path("out/summary.md")))
         print(f"Made {len(clips)} clips")
     print(f"Done, {failed} failed")
 

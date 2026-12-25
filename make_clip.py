@@ -45,7 +45,7 @@ NUMS = {"type": "array", "items": NUM}
 SORTED = obj(footage=NUMS, examples=NUMS)
 SEEN = obj(best=NUM, what_happens=TEXT, hook=TEXT, title=TEXT, description=TEXT)
 RULES = obj(brand=TEXT, clip_only=YES, why_not=TEXT, required_in_description=LIST, forbidden_phrases=LIST, disclosure=TEXT,
-            on_screen_end_text=TEXT, min_seconds=NUM, max_seconds=NUM, needs_human=LIST)
+            on_screen_end_text=TEXT, min_seconds=NUM, max_seconds=NUM, max_clips=NUM, needs_human=LIST)
 MOMENT = obj(idea=TEXT, first_line=NUM, last_line=NUM, score=NUM)
 MOMENTS = obj(moments={"type": "array", "items": MOMENT})
 ENDING = obj(finish=TEXT, last_line=NUM)
@@ -109,7 +109,7 @@ def ask(cfg, system, user, schema, images=()):
 
 
 NO_RULES = {"brand": "", "clip_only": True, "why_not": "", "required_in_description": [], "forbidden_phrases": [],
-            "disclosure": "", "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "needs_human": []}
+            "disclosure": "", "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "max_clips": 0, "needs_human": []}
 
 
 def merge_rules(found):
@@ -122,7 +122,8 @@ def merge_rules(found):
             out[k] = out[k] or r[k].strip()
         out["clip_only"] = out["clip_only"] and r["clip_only"]
         out["min_seconds"] = max(out["min_seconds"], r["min_seconds"])
-        out["max_seconds"] = min([m for m in (out["max_seconds"], r["max_seconds"]) if m > 0], default=0)
+        for k in ("max_seconds", "max_clips"):
+            out[k] = min([m for m in (out[k], r[k]) if m > 0], default=0)
     return out
 
 
@@ -155,6 +156,8 @@ def read_rules(cfg, campaign, extra):
         "required_in_description: exact hashtags, mentions or text that must appear in the caption or description. "
         "forbidden_phrases: exact words that must not be used. disclosure: the exact ad disclosure wording it demands. "
         "on_screen_end_text: exact text it demands at the end of the video. "
+        "max_clips: the most clips one creator may post for this campaign, per day or in total, whichever is lower; 0 if "
+        "it sets no limit. "
         "needs_human: every other rule that code cannot check from this list, in short plain words, such as audience "
         "country limits, account requirements, posting frequency, approved footage or music."), p, RULES) for p in parts[:6]])
     if len(parts) > 6:
@@ -271,7 +274,7 @@ def pick_moments(cfg, lines, rules, brief, low, high):
 
 def pick_ending(cfg, idea, lines, first, last, low, high, peak=0):
     """A second look at the end only: stop where the payoff lands, not before it and not after it."""
-    ends = [i for i in range(first, len(lines)) if low <= lines[i]["end"] - lines[first]["start"] <= high
+    ends = [i for i in range(first, len(lines)) if min(low, 6) <= lines[i]["end"] - lines[first]["start"] <= high
             and lines[i]["end"] + 3 >= peak]
     if len(ends) < 2:
         return last
@@ -422,10 +425,10 @@ def fit(lines, first, last, low, high):
     while last > first and length(first, last) > high:
         last -= 1
     while length(first, last) < low:
-        if last + 1 < len(lines) and length(first, last + 1) <= high:
-            last += 1
-        elif first > 0 and length(first - 1, last) <= high:
+        if first > 0 and length(first - 1, last) <= high:  # lead-in first: running past the ending spoils it
             first -= 1
+        elif last + 1 < len(lines) and length(first, last + 1) <= high:
+            last += 1
         else:
             break
     return lines[first]["start"], lines[last]["end"]
@@ -684,9 +687,16 @@ def main():
     extra = "\n\n".join([os.environ.get("EXTRA_RULES", "").strip()] + [d["text"] for d in documents]).strip()
     status("Reading the campaign's rules")
     rules = read_rules(cfg, campaign, extra)
+    hold = list(trouble)  # reasons not to publish without a person: some rules may be unread
+    if any("only read the first part" in x for x in rules["needs_human"]):
+        hold.append("The rules were too long to read completely")
+    if not (campaign or extra):
+        hold.append("There were no rules to check against")
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
     if not rules["clip_only"]:
         sys.exit("I skipped this one, because the campaign wants more than a clip: " + rules["why_not"])
+    if rules["max_clips"]:
+        cfg["clips_per_campaign"] = min(cfg["clips_per_campaign"], rules["max_clips"])
     low, high = limits(cfg, rules)
     brief = f"{campaign['title']}\n{campaign['own_text'][:900]}" if campaign else ""
 
@@ -714,7 +724,7 @@ def main():
                 good, silent = good + (not issues), silent or not source["audio"]
                 result = {"title": pick["title"][:100], "description": description, "hook": pick["hook"],
                           "score": pick["score"], "source": f["name"], "source_start": round(offset + start, 2),
-                          "source_end": round(offset + end, 2), "campaign": page, "problems": issues, "paid": bool(disclosure)}
+                          "source_end": round(offset + end, 2), "campaign": page, "problems": issues, "paid": bool(disclosure), "hold": hold}
                 (folder / "details.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
                 text = (f"# Clip {made}{'' if not issues else ' has problems'}\n\n**Title:** {cc.cell(result['title'])}\n\n"
                         f"**Hook:** {cc.cell(pick['hook'])}\n\n**From:** {cc.cell(f['name'])}, {offset + start:.0f}s to {offset + end:.0f}s, "

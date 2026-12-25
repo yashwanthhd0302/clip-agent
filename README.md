@@ -9,8 +9,9 @@ Finds paid clipping campaigns on [Content Rewards](https://contentrewards.com), 
 1. The Telegram bot sends **one** campaign.
 2. Join it on Content Rewards. This can't be automated.
 3. Send the bot **all** the links the campaign gives, in one message. No need to use Reply. If the video is also on YouTube, add that link too, or the best moment, like `peak 12:34`.
-4. The bot makes up to three clips from different moments, uploads them to YouTube as **private**, and sends the links with a good posting time for each.
-5. Check each clip and the "Check yourself" points, schedule it in YouTube Studio, and submit its YouTube link on the campaign page once it is public.
+4. The bot makes up to three clips from different moments and uploads them to YouTube. Each one is set to go public by itself, at least three hours later.
+5. Watch each clip before its time, along with the "Check yourself" points. To stop one, set it to Private or delete it in YouTube Studio.
+6. When a clip is public, the bot sends its link. Submit it on the campaign page.
 
 If Google pauses a file because too many people downloaded it, the bot sets that campaign aside, moves on, and tries again by itself after about a day, up to three times. For other failures, send `Retry`. While clips are being made, one Telegram message keeps showing the current step. Send `Skip` to pass on a campaign. The next one comes after a clip is made or a campaign is skipped. The bot looks for messages about every 10 minutes, and GitHub can be late. To hurry it, open Actions > Telegram clips > Run workflow.
 
@@ -37,7 +38,7 @@ If Google pauses a file because too many people downloaded it, the bot sets that
 
 - `looking_for`: what the owner wants, in plain words. Change this text to get different campaigns. `min_fit` (0-10) sets how strict the AI is.
 - `min_rate_per_1k_usd`, `min_budget_left_usd`, `max_creators`, `max_age_months`, `max_views_before_first_payout`, `skip_topics`: the plain filter.
-- `post_times_us_eastern`, `owner_timezone`: the suggested posting times.
+- `auto_schedule`, `hours_to_check`, `post_times_us_eastern`, `owner_timezone`: when clips go public.
 - `clip`: number of clips per campaign, AI models, clip length limits, and Groq's per-minute limits.
 
 ## Secrets
@@ -58,7 +59,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 - **Moment:** YouTube's "most replayed" graph when a YouTube link is given and the lengths match. Otherwise the transcript. Without talking, the busiest stretches are shown to a vision model.
 - **Big files:** when the replay graph (or a typed `peak`) can be used, only a few minutes around each peak are fetched. The whole file is downloaded only if that isn't possible.
 - **Waking the bot:** cron-job.org starts `telegram.yml` every 5 minutes with a token that can only use Actions on this repo. GitHub's own schedule is the backup, and it is often late.
-- **Private uploads:** the AI can misread rules, and a wrong public post can cost payouts or the account. Going public stays a human step for now.
+- **Automatic publishing**, chosen by the owner after checking the first real clips. The bot leaves a clip private if a link couldn't be opened, the rules were too long to read, or there were no rules. Set `auto_schedule` to `false` to turn it off.
 - **Every readable document counts as rules.** In a test the AI once dropped the rules file, so it no longer decides that.
 - **No downloading from YouTube:** it is against YouTube's terms. Footage comes from the campaign's own links.
 - **Groq limits:** calls are spaced to stay under 10 requests and 8,000 tokens a minute, and clips are made one at a time. The daily limit is 100 requests.
@@ -70,13 +71,17 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 
 ## Not proven yet
 
-- No real campaign clip has been made from start to finish. Listing a public Google Drive folder worked in a test, but downloading campaign footage from Drive has not been tried.
-- Whether a clip made public in YouTube Studio stays public. Google may restrict apps it hasn't reviewed.
+- The first real campaign (Wellwithall, 25 December 2026) produced three clips from a Google Drive link in under five minutes. None has been approved or paid yet.
+- Automatic publishing has only been tested offline. Google may keep uploads from an app it hasn't reviewed private; the bot checks and says so.
 - YouTube can block the "most replayed" graph at any time. The clip is then made from the transcript.
+
+- At most three clips a day are posted, so one campaign a day is the natural pace. More campaigns simply push clips to later days.
+- Groq's free daily limit covers roughly two or three campaigns. After that the bot waits a day by itself.
+- The cron-job.org token for GitHub expires (after a year at most). If the bot stops waking up, make a new one.
 
 ## Ideas for later
 
-Automatic publishing at good hours for US and UK viewers, a first comment on each video, choosing a striking face for the first frame, TikTok and Instagram.
+A first comment on each video, choosing a striking face for the first frame, TikTok and Instagram.
 
 ## Changing the code
 

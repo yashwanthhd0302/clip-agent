@@ -157,10 +157,64 @@ class Queue(unittest.TestCase):
 
     def test_slots_are_spread_out(self):
         from datetime import datetime, timezone
-        cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"]}, {}
+        cfg, state = {"post_times_us_eastern": ["08:00", "13:00", "19:00"], "hours_to_check": 3}, {}
         now = datetime(2026, 12, 25, 6, 0, tzinfo=timezone.utc)
         got = [bot.next_slot(state, cfg, now).strftime("%d %H") for _ in range(4)]
         self.assertEqual(got, ["25 08", "25 13", "25 19", "26 08"])
+
+    def test_schedules_and_reminds(self):
+        from datetime import datetime, timedelta, timezone
+        from pathlib import Path
+        cfg = {"post_times_us_eastern": ["08:00"], "hours_to_check": 3, "auto_schedule": True, "owner_timezone": "Asia/Kolkata"}
+        os.makedirs("out/1")
+        asked = []
+        upload = lambda video, facts, at: asked.append(at) or ("vid", at is not None)
+        with mock.patch.dict(os.environ, {"YOUTUBE_REFRESH_TOKEN": "x"}), mock.patch.object(bot.youtube, "upload", upload):
+            state = bot.progress()
+            self.write("out/1/details.json", {"problems": [], "hold": []})
+            self.assertIn("goes public by itself", bot.put_on_youtube(Path("out/1"), state, cfg, "u3")[0])
+            self.assertGreater(asked[0], datetime.now(timezone.utc) + timedelta(hours=3))
+            self.write("out/1/details.json", {"problems": [], "hold": ["I couldn't open the rules"]})
+            self.assertIn("PRIVATE", bot.put_on_youtube(Path("out/1"), state, cfg, "u3")[0])
+            self.assertIsNone(asked[1])
+        self.assertEqual(len(state["scheduled"]), 1)
+        bot.save(state)
+        with mock.patch.object(bot.youtube, "is_public", lambda k: True):
+            bot.tell_published()
+            self.assertEqual(self.sent, [])  # not yet
+            state["scheduled"][0]["at"] = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+            bot.save(state)
+            bot.tell_published()
+            bot.tell_published()
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("shorts/vid", self.sent[0])
+
+    def test_telegram_trouble_never_loses_clips(self):
+        self.fill()
+        bot.send_next()
+        cfg = {"post_times_us_eastern": ["08:00", "13:00"], "hours_to_check": 3, "auto_schedule": True, "owner_timezone": "Asia/Kolkata"}
+        self.write("config.json", cfg)
+        self.message(DRIVE)
+
+        def maker(env):
+            for n in "12":
+                os.makedirs(f"out/{n}")
+                self.write(f"out/{n}/details.json", {"title": "t", "hook": "h", "problems": [], "hold": []})
+                for name in ("report.md", "clip.mp4"):
+                    with open(f"out/{n}/{name}", "w") as f:
+                        f.write("x")
+            return ""
+
+        def broken(*a, **k):
+            raise SystemExit("Telegram is down")
+        done = []
+        with mock.patch.object(bot, "run_with_status", maker), mock.patch.object(bot, "say", broken), \
+                mock.patch.dict(os.environ, {"YOUTUBE_REFRESH_TOKEN": "x"}), \
+                mock.patch.object(bot.youtube, "upload", lambda v, f, at: done.append(at) or (f"v{len(done)}", True)):
+            bot.work()
+        self.assertEqual(len(done), 2)
+        state = bot.progress()
+        self.assertEqual((state["current"], state["done"], [v["id"] for v in state["scheduled"]]), ("", ["u3"], ["v1", "v2"]))
 
     def test_closed_campaign_moves_on(self):
         self.fill()

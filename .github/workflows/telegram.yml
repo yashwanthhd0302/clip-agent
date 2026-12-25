@@ -18,15 +18,5 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
           pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
-      - run: |
-          python - <<'P'
-          import sources
-          for i in sources.open_link("https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl", "x"):
-              if i["name"] in ("gdown.pptx",): print("RANGE", i["name"], bool(sources.remote(i))); break
-          P
-          export VIDEO_URL=https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_Web_01.mp4 PEAKS="0:35, 1:45, 3:10"
-          python - <<'P' || export VIDEO_URL=https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Aunon_FINAL_Web_01.mp4
-          import os, urllib.request; urllib.request.urlopen(urllib.request.Request(os.environ["VIDEO_URL"], method="HEAD"))
-          P
-          echo $VIDEO_URL; time python make_clip.py; ls -la source out/*/
-          ffmpeg -v error -y -i out/1/clip.mp4 -vf "fps=1/6,scale=300:-1,tile=4x1" -frames:v 1 -q:v 6 p.jpg; echo "IMG $(base64 -w0 p.jpg)"
+          export VIDEO_URL="https://raw.githubusercontent.com/yashwanthhd0302/clip-agent/telegram-test/testrules.txt https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_Web_01.mp4" PEAKS="0:35, 1:45, 3:10"
+          python make_clip.py; cat out/1/details.json
