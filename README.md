@@ -70,7 +70,7 @@ The refresh token comes from a one-time Google sign-in with the `youtube.upload`
 
 ## Not proven yet
 
-- No real campaign clip has been made from start to finish. Listing a public Google Drive folder worked in a test, but downloading campaign footage from Drive has not been tried.
+- The first real campaign (Wellwithall, 25 December 2026) produced three clips from a Google Drive link in under five minutes. None has been approved or paid yet.
 - Whether a clip made public in YouTube Studio stays public. Google may restrict apps it hasn't reviewed.
 - YouTube can block the "most replayed" graph at any time. The clip is then made from the transcript.
 
