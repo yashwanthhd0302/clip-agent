@@ -28,6 +28,16 @@ LINK_RULES = [
     r"\bper (?:click|sign-?up|install|lead|sale|conversion)\b",
     r"\bcost per (?:click|action|install)\b",
 ]
+# Things a clip cut from existing footage by someone outside the US can't satisfy.
+CANT_DO = {
+    "only for one country": r"must (?:live|reside|be (?:based|located)) in|only (?:for|open to) (?:clippers|creators)[^.]{0,30}\b(?:in|from)\b"
+                            r"|\b(?:US|USA|UK)[ -](?:based )?(?:creators|clippers|residents) only|post from a US",
+    "needs filming or a slideshow": r"\bslide ?shows?\b|your (?:own )?face|on camera|film yourself|record yourself|screen recording of"
+                                    r"|split-screen|walkthrough|talking[- ]head|react(?:ion)? to|your first-ever|add your own (?:reaction|commentary)",
+    "other language": r"\b(?:German|French|Spanish|Italian|Dutch|Arabic|Portuguese|Polish) only\b|solo en espa|solo in italiano|enlace|vind je|poste les",
+}
+FOOTAGE = (r"\bclip (?:the|real|high|any|his|her|their|our|funn|best|sega|dana)|\bclips? (?:from|of)\b|\bcut\b|turn [^.]{0,80} into [^.]{0,40}(?:clip|short|video)"
+           r"|\bfootage\b|google drive|dropbox|content (?:folder|library|bank)|assets folder|\bpodcast|\blivestream|\bepisodes?\b|\binterviews?\b")
 # These don't rule a campaign out, but a person should see them.
 WARNINGS = {
     "some rules hidden until you join": r"(?:Content|Creator) requirements \d+ (?:rules?|requirements?) Visible once you join",
@@ -94,8 +104,17 @@ def parse(page, url, platform="YouTube"):
     row = re.search(re.escape(platform) + r" Per 1K views " + amount + r"(?: Min payout " + amount + ")?", body)
     rate = row or re.search(amount + r"(?:\s*[\u2013-]\s*\$[\d,.]+)? per 1,000 views", meta + " " + body)
     left = re.search(amount + r" of \$[\d,.]+ budget left", body) or re.search(amount + r"\s*remaining", body)
+    total = re.search(r" of " + amount + r" budget left", body)
+    crowd = re.search(r"Launched (today|yesterday|.{1,20}? ago) .{0,60}?([\d.,]+)(K?) CPM", body)
+    # The campaign's own words, without the site's menus or the leaderboard.
+    own = re.search(r"Status: [^.]+\.(.*?)(?:Top clippers|$)", body)
     return {
         "title": clean(p.title),
+        "budget_total": money(total.group(1)) if total else None,
+        "creators": round(money(crowd.group(2)) * (1000 if crowd.group(3) else 1)) if crowd else None,
+        "launched": crowd.group(1) if crowd else None,
+        "has_files": bool(re.search(r"Reference materials \d+ files?", body)),
+        "own_text": own.group(1) if own else body,
         "url": url,
         "status": status.group(1),
         "platforms": [x.strip() for x in platforms.group(1).split(",")] if platforms else [],
@@ -126,7 +145,35 @@ def reject_reason(c, cfg):
         return "UGC or music, not clipping"
     if c["link_rule"]:
         return "needs a link, clicks or signups"
+    own = c["title"] + " " + c["own_text"]
+    for why, rx in CANT_DO.items():
+        if re.search(rx, own, re.I):
+            return why
+    if re.search(r"\b(?:" + "|".join(cfg["skip_topics"]) + r")\b", own, re.I):
+        return "topic you skip"
+    if not c["has_files"] and not re.search(r"google drive|dropbox|drive (?:in|link|folder)", own, re.I):
+        return "no files to clip from"
+    if not re.search(FOOTAGE, own, re.I):
+        return "doesn't mention footage to clip"
+    if c["budget_total"] and c["budget_left"] / c["budget_total"] < cfg["min_budget_left_share"]:
+        return "budget nearly gone"
+    if c["creators"] is not None and c["creators"] > cfg["max_creators"]:
+        return "too many creators"
+    months = re.match(r"(\d+|a|an) (month|year)", c["launched"] or "")
+    if months and (months.group(2) == "year" or (months.group(1).isdigit() and int(months.group(1)) > cfg["max_age_months"])):
+        return "too old"
+    if views_to_get_paid(c) > cfg["max_views_before_first_payout"]:
+        return "minimum payout too high"
     return None
+
+
+def views_to_get_paid(c):
+    return round(1000 * (c["min_payout"] or 0) / c["rate_per_1k"])
+
+
+def value(c):
+    """Rough money per creator: pay rate times budget left, shared by how crowded it is."""
+    return c["rate_per_1k"] * min(c["budget_left"], 10000) / ((c["creators"] or 0) + 10)
 
 
 def fetch(url):
@@ -153,9 +200,9 @@ def report(kept, reasons, checked, unread):
     lines = [f"# {len(kept)} matching campaigns", "",
              f"Checked {checked} campaign pages; {unread} could not be read.", ""]
     if kept:
-        lines += ["| Campaign | Per 1K views | Min payout | Budget left | Watch out for |", "|---|---|---|---|---|"]
-        lines += [f"| [{cell(c['title'])}]({c['url']}) | ${c['rate_per_1k']:.2f} | {'$%.2f' % c['min_payout'] if c['min_payout'] else '-'} | ${c['budget_left']:,.0f} "
-                  f"| {', '.join(c['warnings']) or '-'} |" for c in kept]
+        lines += ["| Campaign | Per 1K views | Views before first payout | Budget left | Creators | Watch out for |", "|---|---|---|---|---|---|"]
+        lines += [f"| [{cell(c['title'])}]({c['url']}) | ${c['rate_per_1k']:.2f} | {views_to_get_paid(c):,} | ${c['budget_left']:,.0f} "
+                  f"| {'?' if c['creators'] is None else c['creators']} | {', '.join(c['warnings']) or '-'} |" for c in kept]
     lines += ["", "Skipped:"] + [f"- {k}: {v}" for k, v in sorted(reasons.items(), key=lambda x: -x[1])]
     return "\n".join(lines) + "\n"
 
@@ -201,7 +248,7 @@ def main():
             reasons[why] = reasons.get(why, 0) + 1
         else:
             kept.append(c)
-    kept.sort(key=lambda c: ("clip" not in c["title"].lower(), len(c["warnings"]), -c["rate_per_1k"]))
+    kept.sort(key=value, reverse=True)
     with open("campaigns.json", "w") as f:
         json.dump(kept, f, indent=2)
     out = report(kept, reasons, len(urls), unread)

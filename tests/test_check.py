@@ -8,14 +8,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import check_campaigns as cc
 
 CFG = {"platform": "YouTube", "min_rate_per_1k_usd": 0.5, "min_budget_left_usd": 100,
-       "max_pages_per_run": 9, "delay_seconds": 0}
+       "max_pages_per_run": 9, "min_budget_left_share": 0.3, "max_creators": 100,
+       "max_age_months": 3, "max_views_before_first_payout": 5000, "skip_topics": ["casino"], "delay_seconds": 0}
 URL = cc.SITE + "/c/campaigns/e2b071b6-96a0-4fa8-8f9a-23df436d9016"
 
 
-def page(status="Active", pay="$2.00 per 1,000 views", left="$4,200", rules="Post the clip.", plat="TikTok, YouTube"):
+def page(status="Active", pay="$2.00 per 1,000 views", left="$4,200", rules="Post clips from the show.", plat="TikTok, YouTube"):
     return (f'<title>Demo Campaign</title><meta name="description" content="Demo. {status}. {pay}.">'
             f"<script>link in bio</script><p>Demo pays creators {pay}. Platforms: {plat}. Status: {status}.</p>"
-            f"<b>Budget</b> $800 / $5,000\u2066{left}\u2069 remaining<p>{rules}</p>")
+            f"<b>Budget</b> $800 / $5,000\u2066{left}\u2069 remaining. Reference materials 2 files<p>Clip the footage. {rules}</p>")
 
 
 class Check(unittest.TestCase):
@@ -31,6 +32,9 @@ class Check(unittest.TestCase):
         self.assertEqual(self.why(pay="$0.20 per 1,000 views"), "rate too low")
         for r in ("Put the link in your bio", "Add your tracking link", "Paid per signup"):
             self.assertEqual(self.why(rules=r), "needs a link, clicks or signups", r)
+        self.assertEqual(self.why(rules="You must live in the US."), "only for one country")
+        self.assertEqual(self.why(rules="Your face on camera."), "needs filming or a slideshow")
+        self.assertEqual(self.why(rules="A new casino."), "topic you skip")
         self.assertIsNone(self.why(rules="Download footage from the Drive link. Caption must include #BrandPartner."))
 
     def test_skips_ugc(self):

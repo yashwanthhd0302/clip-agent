@@ -1,0 +1,60 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bot
+import make_clip as mc
+
+PAGE = bot.cc.SITE + "/c/campaigns/e2b071b6-96a0-4fa8-8f9a-23df436d9016"
+DRIVE = "https://drive.google.com/file/d/abc/view"
+
+
+class Bot(unittest.TestCase):
+    def test_reads_reply(self):
+        j = bot.read_request({"message_id": 5, "text": DRIVE + "\nNo swearing", "reply_to_message": {"text": "Demo\n" + PAGE}})
+        self.assertEqual((j["campaign"], j["video"], j["rules"]), (PAGE, DRIVE, "No swearing"))
+        self.assertIsNone(bot.read_request({"message_id": 5, "text": "hi"}))
+        self.assertIsNone(bot.read_request({"message_id": 5, "text": DRIVE}))
+
+    def test_ignores_strangers(self):
+        sent = []
+        text = PAGE + " " + DRIVE
+        ups = [{"update_id": 1, "message": {"message_id": 1, "chat": {"id": 999}, "text": text}},
+               {"update_id": 2, "message": {"message_id": 2, "chat": {"id": 42}, "text": text}}]
+        here = os.getcwd()
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"TELEGRAM_CHAT_ID": "42"}, clear=False), \
+                mock.patch.object(bot, "call", lambda m, **k: sent.append((m, k)) or ups):
+            os.environ.pop("GITHUB_OUTPUT", None)
+            os.chdir(d)
+            try:
+                bot.fetch()
+                with open("jobs.json") as f:
+                    self.assertEqual([j["message"] for j in json.load(f)], [2])
+            finally:
+                os.chdir(here)
+        self.assertTrue(all(k.get("chat_id", 42) == 42 for _, k in sent))
+        self.assertIn(("getUpdates", {"offset": 3, "limit": 1}), sent)
+
+
+class Pace(unittest.TestCase):
+    def test_never_over_a_minute(self):
+        t = [0.0]
+        p = mc.Pace(8, 7500, clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s))
+        log = []
+        for need, real in [(6000, 5000), (6000, 2000), (3500, 900)] * 6:
+            p.wait(need)
+            p.used(real)
+            log.append((t[0], real))
+            t[0] += 3
+        for at, _ in log:
+            minute = [n for x, n in log if at <= x < at + 60]
+            self.assertLessEqual(sum(minute), 7500)
+            self.assertLessEqual(len(minute), 8)
+
+
+if __name__ == "__main__":
+    unittest.main()

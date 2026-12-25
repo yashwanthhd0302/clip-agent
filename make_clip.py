@@ -21,7 +21,8 @@ import check_campaigns as cc
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv"}
-WINDOW_CHARS = 12000  # about 3,500 tokens, to stay inside Groq's per-minute limit
+WINDOW_BYTES = 9000  # about 3,000 tokens
+ANSWER_TOKENS = 3000
 OUT = Path("out")
 
 
@@ -39,22 +40,53 @@ MOMENT = obj(idea=TEXT, first_line=NUM, last_line=NUM, score=NUM)
 WORDING = obj(hook=TEXT, title=TEXT, description=TEXT)
 
 
+class Pace:
+    """Keeps us under Groq's per-minute limits by waiting before a call, not after an error."""
+
+    def __init__(self, requests, tokens, clock=time.time, sleep=time.sleep):
+        self.requests, self.tokens, self.clock, self.sleep = requests, tokens, clock, sleep
+        self.calls = []  # [time, tokens]
+
+    def wait(self, need):
+        while True:
+            now = self.clock()
+            self.calls = [c for c in self.calls if now - c[0] < 61]
+            if not self.calls or (len(self.calls) < self.requests and sum(c[1] for c in self.calls) + need <= self.tokens):
+                break
+            self.sleep(max(0.5, 61 - (now - self.calls[0][0])))
+        self.calls.append([self.clock(), need])
+
+    def used(self, tokens):
+        self.calls[-1][1] = tokens
+
+
+PACE = None
+
+
 def ask(cfg, system, user, schema):
+    global PACE
+    PACE = PACE or Pace(cfg["groq_requests_per_minute"], cfg["groq_tokens_per_minute"])
+    guess = len((system + user + json.dumps(schema)).encode()) // 3 + ANSWER_TOKENS
     body = json.dumps({
-        "model": cfg["ai_model"], "temperature": 0.3, "max_completion_tokens": 3000, "reasoning_effort": "medium",
+        "model": cfg["ai_model"], "temperature": 0.3, "max_completion_tokens": ANSWER_TOKENS, "reasoning_effort": "medium",
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}},
     }).encode()
     for attempt in range(6):
+        PACE.wait(guess)
         req = urllib.request.Request(GROQ_URL, body, {
             "Authorization": "Bearer " + os.environ["GROQ_API_KEY"], "Content-Type": "application/json",
             "User-Agent": cc.AGENT})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
-                return json.loads(json.load(r)["choices"][0]["message"]["content"])
+                reply = json.load(r)
+            PACE.used(reply["usage"]["total_tokens"])
+            return json.loads(reply["choices"][0]["message"]["content"])
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:500]
             wait = float(e.headers.get("retry-after") or 20)
+            if e.code == 429 and wait > 300:
+                sys.exit("Groq's daily limit is used up. Try again later.")
             if e.code not in (429, 500, 502, 503) or wait > 300 or attempt == 5:
                 sys.exit(f"Groq error {e.code}: {detail}")
             print(f"Groq asked us to wait {wait:.0f}s")
@@ -62,7 +94,7 @@ def ask(cfg, system, user, schema):
 
 
 def read_rules(cfg, campaign, extra):
-    text = (campaign["text"][:12000] if campaign else "") + ("\nRules seen after joining:\n" + extra if extra else "")
+    text = (campaign["text"].encode()[:9000].decode("utf-8", "ignore") if campaign else "") + ("\nRules seen after joining:\n" + extra[:1500] if extra else "")
     if not text.strip():
         return {"clip_only": True, "why_not": "", "required_in_description": [], "forbidden_phrases": [], "disclosure": "",
                 "on_screen_end_text": "", "min_seconds": 0, "max_seconds": 0, "needs_human": ["No campaign rules were given"]}
@@ -90,7 +122,7 @@ def pick_moment(cfg, lines, rules, brief, low, high):
     windows, now = [], ""
     for i, ln in enumerate(lines):
         row = f"{i} [{ln['start']:.0f}-{ln['end']:.0f}s] {ln['text']}\n"
-        if len(now) + len(row) > WINDOW_CHARS:
+        if len((now + row).encode()) > WINDOW_BYTES:
             windows.append(now)
             now = ""
         now += row
@@ -295,6 +327,8 @@ def main():
         if not re.fullmatch(re.escape(cc.SITE) + r"/c/campaigns/[0-9a-f-]{36}", page):
             sys.exit("CAMPAIGN_URL must be a contentrewards.com campaign page.")
         campaign = cc.parse(cc.fetch(page), page) or sys.exit("Couldn't read that campaign page.")
+        if campaign["status"].lower() in cc.CLOSED:
+            sys.exit("That campaign is closed.")
     rules = read_rules(cfg, campaign, os.environ.get("EXTRA_RULES", "").strip())
     print("Rules:", json.dumps(rules, indent=1, ensure_ascii=False))
     if not rules["clip_only"]:
@@ -337,6 +371,7 @@ def main():
               + "".join(f"\n- Problem: {cc.cell(x)}" for x in issues)
               + "".join(f"\n- Check yourself: {cc.cell(x)}" for x in rules["needs_human"]) + "\n")
     print(report)
+    (OUT / "report.md").write_text(report, encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(report)
