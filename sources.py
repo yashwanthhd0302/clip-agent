@@ -3,6 +3,7 @@
 Plain code opens the links and lists the files. The AI only sorts that list, and code
 checks its answer: footage must be a video, and rules must have readable text.
 """
+import html
 import io
 import re
 import shutil
@@ -16,6 +17,7 @@ VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv", ".avi", ".mxf", 
 IMAGE_TYPES = {".png", ".webp", ".jpg", ".jpeg"}
 TRANSCRIPT = re.compile(r"transcript|subtitle|captions?\b|\.(?:srt|vtt)$", re.I)
 TEXT_TYPES = {".txt", ".md", ".pdf", ".docx", ".csv", ""}  # no ending: usually a Google Doc
+YOUTUBE = re.compile(r"https?://(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)/")
 AGENT = "Mozilla/5.0 (compatible; clip-agent/0.1)"
 
 
@@ -85,6 +87,29 @@ def read_file(i):
     except Exception:
         raise Unreadable("I couldn't read it")
     return i["text"]
+
+
+def openable(url):
+    """Links in documents worth following: places that hand out files. Never an ordinary website."""
+    parts = urllib.parse.urlparse(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and (host in ("drive.google.com", "docs.google.com") or host.endswith("dropbox.com")
+                                        or Path(parts.path).suffix.lower() in VIDEO_TYPES)
+
+
+def links_in(i):
+    """Addresses in a document, also those hidden behind words in a Google Doc."""
+    found = re.findall(r"https://[^\s<>\"')\]]+", i["text"])
+    if i["mime"] == "application/vnd.google-apps.document" or i["name"] == "Google document":
+        try:
+            page = get(f"https://docs.google.com/document/d/{i['id']}/export?format=html").decode("utf-8", "replace")
+        except Unreadable:
+            page = ""
+        for link in re.findall(r'href="(https?://[^"]+)"', page):
+            link = html.unescape(link)
+            inner = urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("q") if "google.com/url?" in link else None
+            found.append(inner[0] if inner else link)
+    return list(dict.fromkeys(u.rstrip(".,") for u in found))
 
 
 def list_folder(key):
