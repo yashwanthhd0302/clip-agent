@@ -590,7 +590,8 @@ def gather(cfg, links, message):
         except Exception as e:
             trouble.append(f"I couldn't open {note or 'one of the links'}: {e if isinstance(e, sources.Unreadable) else 'it is private, empty or not supported'}")
     if not any(i["video"] for i in items):
-        sys.exit("I found no video behind those links. " + " ".join(trouble))
+        seen = ", ".join(i["name"] for i in items if i["name"])[:300]
+        sys.exit("I found no video behind those links. " + (f"I only saw: {seen}. " if seen else "") + " ".join(trouble))
     print(f"Found {len(items)} files, {sum(i['video'] for i in items)} videos")
     rules, footage, examples = sort_links(cfg, items, message) if len(items) > 1 else ([], items, [])
     return rules, footage, examples, trouble

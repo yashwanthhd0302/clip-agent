@@ -11,7 +11,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv"}
+VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ogv", ".avi", ".mxf", ".mts", ".m2ts", ".wmv", ".mpg", ".mpeg", ".3gp"}
 TEXT_TYPES = {".txt", ".md", ".pdf", ".docx", ".csv", ""}  # no ending: usually a Google Doc
 AGENT = "Mozilla/5.0 (compatible; clip-agent/0.1)"
 MAX_FILE = 4 << 30
