@@ -13,14 +13,14 @@ EMPTY = {"footage": [], "examples": [], "watermark": -1, "wishes": "", "blocker"
 
 
 def step(action, number=0, page=1, notes="n", **plan):
-    return {"notes": notes, "action": action, "number": number, "page": page, "plan": {**EMPTY, **plan}}
+    return action, {"notes": notes, **({**EMPTY, **plan} if action == "finish" else {"number": number, "page": page})}
 
 
 class Agent(unittest.TestCase):
     def explore(self, items, steps):
         self.seen = []
         todo = iter(steps)
-        with mock.patch.object(mc, "ask", lambda c, s, user, schema: self.seen.append(user) or next(todo)):
+        with mock.patch.object(mc, "ask", lambda c, s, user, schema, tools: self.seen.append(user) or next(todo)):
             return agent.explore({"agent_turns": 7}, items, ["https://drive.google.com/drive/folders/x"], "msg", None)
 
     def test_follows_a_link_hidden_in_a_document(self):
@@ -42,14 +42,14 @@ class Agent(unittest.TestCase):
 
     def test_survives_mistakes_and_running_out_of_turns(self):
         items = [src.item("a.mp4", "all", "a", folder=(0,))]
-        plan = self.explore(items, [step("open_link", 50), step("open_link", 50), step("read_document", 0)] + [step("check_video", 7)] * 4)
+        plan = self.explore(items, [step("open_link", 50), step("open_link", 50), step("read_document", 0)] + [step("dance"), ("check_video", {}), step("check_video", 7), ("finish", {"footage": "all", "moments": [3]})])
         self.assertEqual([i["id"] for i in plan["footage"]], ["a"])
 
     def test_prompt_fits_the_minute_limit(self):
         items = [src.item(f"A rather long file name number {n}", "library/some folder", str(n), mime="video/mp4", folder=(0,)) for n in range(400)]
         s = agent.Scout({}, items, ["https://drive.google.com/x"] * 20, "m" * 5000, {"title": "t" * 80, "own_text": "o" * 5000})
         s.notes = "n" * 9000
-        with mock.patch.object(mc, "ask", lambda c, system, user, schema: len((system + user + mc.json.dumps(schema)).encode())):
+        with mock.patch.object(mc, "ask", lambda c, system, user, schema, tools: len((system + user + mc.json.dumps(tools)).encode())):
             self.assertLess(s.step(5, "r" * 9000) // 3 + mc.ANSWER_TOKENS, 7900)
 
     def test_clip_maker_falls_back_when_the_agent_fails(self):

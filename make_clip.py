@@ -76,17 +76,19 @@ class Pace:
 PACE = None
 
 
-def ask(cfg, system, user, schema, images=()):
+def ask(cfg, system, user, schema, images=(), tools=None):
+    """One question to the AI. With `schema` the answer has that shape. With `tools` it must pick one: (name, arguments)."""
     global PACE
     PACE = PACE or Pace(cfg["groq_requests_per_minute"], cfg["groq_tokens_per_minute"])
-    guess = len((system + user + json.dumps(schema)).encode()) // 3 + (most := 1500 if images else ANSWER_TOKENS) + 2100 * len(images)
+    guess = len((system + user + json.dumps(schema or tools)).encode()) // 3 + (most := 1500 if images else ANSWER_TOKENS) + 2100 * len(images)
     content = [{"type": "text", "text": user}] + [{"type": "image_url", "image_url": {
         "url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}} for i in images] if images else user
     body = json.dumps({
         "model": cfg["vision_model"] if images else cfg["ai_model"], "temperature": 0.3,
         "max_completion_tokens": most, **({} if images else {"reasoning_effort": "medium"}),
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}},
+        **({"tools": tools, "tool_choice": "required", "parallel_tool_calls": False} if tools else
+           {"response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}}}),
     }).encode()
     for attempt in range(6):
         PACE.wait(guess)
@@ -97,10 +99,17 @@ def ask(cfg, system, user, schema, images=()):
             with urllib.request.urlopen(req, timeout=120) as r:
                 reply = json.load(r)
             PACE.used(reply["usage"]["total_tokens"])
-            return json.loads(reply["choices"][0]["message"]["content"])
+            message = reply["choices"][0]["message"]
+            if tools:
+                chosen = message["tool_calls"][0]["function"]
+                return chosen["name"], json.loads(chosen["arguments"] or "{}")
+            return json.loads(message["content"])
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:500]
             wait = float(e.headers.get("retry-after") or 20)
+            if e.code == 400 and re.search(r"tool_use_failed|json_validate_failed|did not call a tool", detail) and attempt < 3:
+                print("The AI gave a malformed answer, asking again")
+                continue
             if e.code == 429 and wait > 300:
                 sys.exit("Groq's daily limit is used up. Try again later.")
             if e.code not in (429, 500, 502, 503) or wait > 300 or attempt == 5:

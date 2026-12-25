@@ -27,25 +27,37 @@ How campaigns usually work:
 - Dead ends: footage only on YouTube, links that need a login (Frame.io, Notion, WeTransfer), campaigns that need filming
   yourself, slideshows, or an own account in a certain country.
 
-Tools (action, with number):
-- open_link: open link L<number> and list its files.
-- read_document: read file F<number>, page <page>, starting at 1. New links in it are added to the list.
-- check_video: length and size of video F<number>, and whether it can be downloaded.
-- finish: hand over the plan. Only then fill in the plan; before that leave its lists empty.
-
 Work like this: read the general document first, then follow links to footage if you have no video yet. Read a document only if
 it can change the plan. Check the video you like best before finishing, and pick another if it fails. Don't repeat a step.
-Put every useful fact in notes: they are all you keep. Finish as soon as you can.
+Put every useful fact in notes with each tool call: they are all you keep. Finish as soon as you can."""
 
-Plan: footage: file numbers of videos to cut, best first, up to 5; prefer one person speaking well for a long stretch.
-examples: videos that are finished samples. watermark: file number of the watermark image, or -1. moments: recommended times in
-a footage file, as M:SS or H:MM:SS, only if a document really gives them for that video. wishes: at most 60 words on tone,
-topics and hooks the campaign wants or bans. blocker: why no clip is possible, or empty."""
+NOTES = {"type": "string", "description": "everything useful you know so far, short; this replaces your old notes"}
 
-PLAN = mc.obj(footage=mc.NUMS, examples=mc.NUMS, watermark=mc.NUM, wishes=mc.TEXT, blocker=mc.TEXT,
-              moments={"type": "array", "items": mc.obj(file=mc.NUM, time=mc.TEXT)})
-STEP = mc.obj(notes=mc.TEXT, action={"type": "string", "enum": ["open_link", "read_document", "check_video", "finish"]},
-              number=mc.NUM, page=mc.NUM, plan=PLAN)
+
+def tool(name, about, **props):
+    props["notes"] = NOTES
+    return {"type": "function", "function": {"name": name, "description": about, "parameters": {
+        "type": "object", "properties": props, "required": list(props)}}}
+
+
+def number(about):
+    return {"type": "integer", "description": about}
+
+
+FILES = {"type": "array", "items": {"type": "integer"}}
+FINISH = tool("finish", "Hand over the plan. Use it as soon as you know which video to cut.",
+              footage={**FILES, "description": "file numbers of videos to cut, best first, up to 5; prefer one person speaking well"},
+              examples={**FILES, "description": "file numbers of finished sample clips"},
+              watermark=number("file number of the watermark image, or -1"),
+              moments={"type": "array", "description": "recommended moments, only if a document gives them for that video", "items": {
+                  "type": "object", "properties": {"file": number("file number"), "time": {"type": "string", "description": "M:SS or H:MM:SS"}},
+                  "required": ["file", "time"]}},
+              wishes={"type": "string", "description": "at most 60 words: tone, topics and hooks the campaign wants or bans"},
+              blocker={"type": "string", "description": "why no clip is possible, or empty"})
+TOOLS = [tool("open_link", "Open link L<number> and add its files to the list.", number=number("link number")),
+         tool("read_document", "Read a document. Links in it are added to the list.", number=number("file number"), page=number("starts at 1")),
+         tool("check_video", "Length and size of a video, and whether it can be downloaded.", number=number("file number")),
+         FINISH]
 PAGE = 3300  # bytes of a document per turn
 
 
@@ -119,47 +131,58 @@ class Scout:
         return mc.ask(self.cfg, PRACTICES, (
             f"Campaign: {about}\nOwner's message: {self.message[:500]}\n\nFiles:\n{self.table()}\n\nLinks:\n{links[:1500]}\n\n"
             f"Your notes: {cut(self.notes, 1500) or 'none'}\nSteps taken: {'; '.join(self.done) or 'none'}\nTurns left: {left}"
-            f"{' - you must finish now' if left == 1 else ''}\n\nLast result:\n{cut(result, PAGE + 200)}"), STEP)
+            f"\n\nLast result:\n{cut(result, PAGE + 200)}"), None, tools=[FINISH] if left == 1 else TOOLS)
 
     def run(self):
         result = "You have not used a tool yet."
         turns = self.cfg["agent_turns"]
         for left in range(turns, 0, -1):
-            a = self.step(left, result)
-            self.notes = a["notes"]
-            if a["action"] == "finish" or left == 1:
-                return a["plan"]
-            what = f"{a['action']} {a['number']}" + (f" page {a['page']}" if a["action"] == "read_document" else "")
+            action, a = self.step(left, result)
+            self.notes = str(a.get("notes") or self.notes)
+            if action == "finish":
+                return a
+            n, page = a.get("number", -1), a.get("page", 1)
+            if action not in ("open_link", "read_document", "check_video") or not isinstance(n, int) or not isinstance(page, int):
+                result = "That is not one of the tools, or its number is missing."
+                continue
+            what = f"{action} {n}" + (f" page {page}" if action == "read_document" else "")
             print("Agent:", what)
             if what in self.done:
                 result = "You did that already. Choose something else or finish."
                 continue
             self.done.append(what)
-            limit = len(self.links if a["action"] == "open_link" else self.items)
-            if not 0 <= a["number"] < limit:
+            limit = len(self.links if action == "open_link" else self.items)
+            if not 0 <= n < limit:
                 result = "There is nothing with that number."
                 continue
             try:
-                result = getattr(self, a["action"])(a["number"], a["page"])
+                result = getattr(self, action)(n, page)
             except sources.Unreadable as e:
                 result = f"That didn't work: {e}"
             except Exception as e:  # one odd file must not end the search
                 print(type(e).__name__, e)
                 result = "That didn't work: it is private, empty or not supported"
+        return {}
 
 
 def explore(cfg, items, links, message, campaign):
     """Returns the plan with real items, checked by code. Files the agent found are added to `items`."""
     scout = Scout(cfg, items, links, message, campaign)
     plan = scout.run()
-    get = lambda n: items[n] if 0 <= n < len(items) else None
-    examples = [i for n in plan["examples"] if (i := get(n)) and i["video"]]
-    footage = [i for n in dict.fromkeys(plan["footage"]) if (i := get(n)) and i["video"] and i not in examples]
+    # The AI's arguments are not guaranteed to have the right shape, so everything is checked here.
+    get = lambda n: items[n] if isinstance(n, int) and 0 <= n < len(items) else None
+    listed = lambda key: plan.get(key) if isinstance(plan.get(key), list) else []
+    examples = [i for n in listed("examples") if (i := get(n)) and i["video"]]
+    footage = []
+    for n in listed("footage"):
+        i = get(n)
+        if i and i["video"] and i not in examples and i not in footage:
+            footage.append(i)
     rest = [i for i in items if i["video"] and i not in examples and i not in footage]
-    mark = get(plan["watermark"])
-    for m in plan["moments"]:
-        i = get(m["file"])
-        if i in footage and re.fullmatch(r"\d+(?::\d\d){1,2}", m["time"].strip()):
-            i.setdefault("moments", []).append(m["time"].strip())
+    mark = get(plan.get("watermark"))
+    for m in listed("moments"):
+        i, time = (get(m.get("file")), str(m.get("time", "")).strip()) if isinstance(m, dict) else (None, "")
+        if i in footage and re.fullmatch(r"\d+(?::\d\d){1,2}", time):
+            i.setdefault("moments", []).append(time)
     return {"footage": footage + rest, "examples": examples, "watermark": mark if mark and mark["image"] else None,
-            "wishes": plan["wishes"][:500], "blocker": plan["blocker"][:300], "youtube": scout.youtube[:4]}
+            "wishes": str(plan.get("wishes") or "")[:500], "blocker": str(plan.get("blocker") or "")[:300], "youtube": scout.youtube[:4]}
