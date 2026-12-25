@@ -54,6 +54,8 @@ FINISH = tool("finish", "Hand over the plan. Use it as soon as you know which vi
                   "required": ["file", "time"]}},
               wishes={"type": "string", "description": "at most 60 words: tone, topics and hooks the campaign wants or bans"},
               blocker={"type": "string", "description": "why no clip is possible, or empty"})
+PLAN = mc.obj(footage=mc.NUMS, examples=mc.NUMS, watermark=mc.NUM, wishes=mc.TEXT, blocker=mc.TEXT,
+              moments={"type": "array", "items": mc.obj(file=mc.NUM, time=mc.TEXT)})
 TOOLS = [tool("open_link", "Open link L<number> and add its files to the list.", number=number("link number")),
          tool("read_document", "Read a document. Links in it are added to the list.", number=number("file number"), page=number("starts at 1")),
          tool("check_video", "Length and size of a video, and whether it can be downloaded.", number=number("file number")),
@@ -137,11 +139,18 @@ class Scout:
     def step(self, left, result):
         links = "\n".join(f"L{n} {'opened' if x['opened'] else 'NOT OPENED'} from {x['from']}: {x['label'] or x['url'][:80]}" for n, x in enumerate(self.links))
         about = f"{self.campaign['title']}. {self.campaign['own_text'][:500]}" if self.campaign else "no campaign page"
-        return mc.ask(self.cfg, PRACTICES, (
+        seen = (
             f"Campaign: {about}\nOwner's message: {self.message[:500]}\n\nFiles:\n{self.table()}\n\nLinks:\n{links[:1800]}\n\n"
-            f"Lines with times found in documents:\n{chr(10).join(self.times) or 'none'}\n\nYour notes: {cut(self.notes, 1000) or 'none'}\nSteps taken: {'; '.join(self.done) or 'none'}\nTurns left: {left}"
+            f"Lines with times found in documents:\n{chr(10).join(self.times) or 'none'}\n\nYour notes: {cut(self.notes, 1000) or 'none'}\n"
+            f"Steps taken: {'; '.join(self.done) or 'none'}\nTurns left: {left}"
             f"\n\nLast result:\n{cut(result, PAGE + 200 if result == self.paper or not self.paper else 1200)}"
-            + (f"\n\nThe document you read last:\n{cut(self.paper, 2000)}" if self.paper and self.paper != result else "")), None, tools=TOOLS, must="finish" if left == 1 else "")
+            + (f"\n\nThe document you read last:\n{cut(self.paper, 2000)}" if self.paper and self.paper != result else ""))
+        if left == 1:  # no tools any more, only the plan
+            return "finish", mc.ask(self.cfg, PRACTICES, seen + (
+                "\n\nExploring is over and no tools exist now. Answer with the plan as JSON: footage and examples are lists of file "
+                "numbers, best first; watermark is the watermark image's file number or -1; moments are recommended times for a footage "
+                "file; wishes is what the campaign wants or bans; blocker says why no clip is possible, or is empty."), PLAN)
+        return mc.ask(self.cfg, PRACTICES, seen, None, tools=TOOLS)
 
     def run(self):
         result = "You have not used a tool yet."

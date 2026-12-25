@@ -74,16 +74,17 @@ def finish(state, url):
     state["done"] = [u for u in state["done"] if u != url][-2000:] + [url]
     if state["current"] == url:
         state["current"], state["link_messages"] = "", []
+        state.pop("resume", None)
 
 
-def park(state, url, now=None, minutes=25 * 60):
+def park(state, url, now=None):
     """Google limits downloads of popular files for about a day. Set the campaign aside and try again by itself."""
     old = next((x for x in state.get("parked", []) if x["url"] == url), {"tries": 0, "link_messages": []})
     links = state.get("link_messages") if state["current"] == url else old["link_messages"]
     state["parked"] = [x for x in state.get("parked", []) if x["url"] != url]
     if not links or old["tries"] >= 3:
         return False
-    until = (now or datetime.now(timezone.utc)) + timedelta(minutes=minutes)
+    until = (now or datetime.now(timezone.utc)) + timedelta(hours=25)
     entry = {"url": url, "link_messages": links, "tries": old["tries"] + 1, "until": until.isoformat()}
     finish(state, url)
     state["parked"].append(entry)
@@ -264,11 +265,13 @@ def fetch():
         if word in ("stop", "cancel"):
             if u["update_id"] > state.get("stop_seen", -1):  # otherwise the running job already obeyed it
                 jobs.clear()
+                state.pop("resume", None)
                 say("OK, nothing is running. What you sent is still saved. Send: Go, Clear or Skip")
         elif word in ("go", "retry") or (word == "start" and text[0] != "/"):  # /start is Telegram's own button
             if word == "retry" and isinstance(job, dict) and job["campaign"] == state["current"]:  # a reply to old links
                 remember(state, m["reply_to_message"]["message_id"])
             jobs = [j for j in jobs if j["campaign"] != state["current"]] + again(state, state["current"])
+            state.pop("resume", None)
             saved = 0
             if not any(j["campaign"] == state["current"] for j in jobs):
                 say("You haven't sent me anything for this campaign yet. Send its links and rules first, then: Go")
@@ -298,6 +301,9 @@ def fetch():
     if updates:  # tell Telegram these are handled, so a crash can't repeat them
         call("getUpdates", offset=updates[-1]["update_id"] + 1, limit=1)
     now = datetime.now(timezone.utc)
+    if state.get("resume") and datetime.fromisoformat(state["resume"]) <= now:
+        del state["resume"]
+        jobs = [j for j in jobs if j["campaign"] != state["current"]] + again(state, state["current"])
     for entry in state.get("parked", []):
         if datetime.fromisoformat(entry["until"]) <= now and len(jobs) < 3:
             entry["until"] = (now + timedelta(hours=25)).isoformat()  # so a crash can't repeat it all day
@@ -457,12 +463,20 @@ def work():
             failed += 1
             state = progress()
             told = re.search(r"Minutes to wait: (\d+)", error)
-            minutes = min(int(told.group(1)) + 10, 25 * 60) if told else 25 * 60
-            wait = ("Too many people downloaded that footage today, so Google has paused it." if "too many people" in error else
-                    "The AI has reached its daily limit." if "daily limit is used up" in error else "")
-            if wait and park(state, job["campaign"], minutes=minutes):
+            if told and state["current"] == job["campaign"] and state.get("link_messages"):
+                # Another campaign would meet the same limit, so stay with this one and carry on by itself.
+                again_at = datetime.now(timezone.utc) + timedelta(minutes=int(told.group(1)) + 2)
+                state["resume"] = again_at.isoformat()
                 save(state)
-                quietly(say, wait + f" I'll try again by myself in about {round(minutes / 60)} hours. You don't need to do anything.", **reply)
+                clock = again_at.astimezone(ZoneInfo(cfg["owner_timezone"])).strftime("%I:%M %p")
+                quietly(say, f"The AI needs a break until about {clock}, because its free allowance is used up. I'll carry on with this "
+                        "campaign by myself then. You don't need to do anything.", **reply)
+                print("Waiting for the AI")
+                continue
+            if "too many people" in error and park(state, job["campaign"]):
+                save(state)
+                quietly(say, "Too many people downloaded that footage today, so Google has paused it. I'll try this campaign again by "
+                        "myself in about a day. Until then, here is the next one.", **reply)
                 print("Set aside for a day")
                 continue
             quietly(say, "I couldn't make a clip: " + error + "\n\nTo try again, send: Go\nTo move on, send: Skip", **reply)

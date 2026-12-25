@@ -75,7 +75,7 @@ class Clip(unittest.TestCase):
     def test_only_replayed_parts(self):
         from unittest import mock
         picked = lambda a, b: ({"seconds": 150}, [], {"idea": "x"}, a, b, "why", "said")
-        parts = [("p0", 100, 60, "why"), ("p1", 130, 60, "why"), ("p2", 900, 60, "why")]
+        parts = [("p0", 100, 60, "why", ""), ("p1", 130, 60, "why", ""), ("p2", 900, 60, "why", "")]
         with mock.patch.object(mc, "replayed_parts", lambda *a: parts), \
                 mock.patch.object(mc, "choose", lambda *a, **k: iter([picked(40, 70)])), \
                 mock.patch.object(src, "save", side_effect=AssertionError("must not download everything")):

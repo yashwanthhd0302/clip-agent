@@ -7,20 +7,29 @@ permissions:
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: |
-          python3 - <<'P'
-          import json, agent, make_clip as mc
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-montserrat
+          pip install -q faster-whisper==1.2.1 gdown==5.2.0 yt-dlp pypdf
+          python - <<'P'
+          import json, time, make_clip as mc, sources
           cfg = json.load(open("config.json"))["clip"]
-          for m in (cfg["ai_model"], *cfg["backup_models"]):
-              c = {**cfg, "ai_model": m, "backup_models": []}
-              for name, f in (("shape", lambda: mc.ask(c, "Give the hook for a clip.", "He built a bike at 14.", mc.WORDING)),
-                              ("tool", lambda: mc.ask(c, agent.PRACTICES[:900], "Files:\nF0 DOC Start here\nNothing read yet.", None, tools=agent.TOOLS)),
-                              ("must", lambda: mc.ask(c, agent.PRACTICES[:900], "Files:\nF0 VIDEO Danny full", None, tools=agent.TOOLS, must="finish"))):
-                  try: print("MODEL", m, name, str(f())[:160])
-                  except SystemExit as e: print("MODEL", m, name, "FAILED", str(e)[:260])
+          f = sources.item("Scott full", "x", url="https://archive.org/download/NASAAstronautBiographicalVideos/2015-00409_Tingle_FINAL_Web_01.mp4", mime="video/mp4", folder=(0,))
+          text = " ".join(w["text"] for w in mc.transcribe(sources.save({**f, "name": "a.mp4"}, mc.Path("source")), cfg))  # as if the campaign supplied it, without times
+          f["transcript"] = sources.item("Scott transcript", "x", text=text, folder=(0,))
+          def choose(c, lines, *a):
+              hit = [n for n, x in enumerate(lines) if "bakery" in x["text"]][:1]
+              print("PART estimated bakery at", round(lines[hit[0]]["start"]), "s, really 95 s")
+              return [{"idea": "bakery", "score": 90, "first_line": hit[0], "last_line": hit[0] + 1}]
+          mc.pick_moments = choose
+          t = time.time()
+          for path, start, peak, why, idea in mc.transcript_parts(cfg, f, mc.NO_RULES, "", 15, 58):
+              words = mc.transcribe(path, cfg)
+              at = next((w["start"] for w in words if "bakery" in w["text"].lower()), None)
+              print("PART", path, "starts", round(start), "length", round(mc.probe(path)["seconds"]), "bakery heard at", None if at is None else round(start + at), "|", idea[:90], "| took", round(time.time() - t), "s")
           P
