@@ -8,7 +8,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.5,
    "min_payout": 5.0,
-   "budget_left": 2986.53,
+   "budget_left": 2984.94,
    "creators": 2,
    "warnings": [
     "some rules hidden until you join"
@@ -50,7 +50,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 862.52,
+   "budget_left": 861.87,
    "creators": 11,
    "warnings": []
   },
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 960.48,
+   "budget_left": 960.47,
    "creators": 13,
    "warnings": [
     "some rules hidden until you join"
@@ -359,6 +359,11 @@
    "fit": 0,
    "why": "Indie short‑film crime‑scene cleaner clips",
    "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/edd1667e-1c99-44c8-8fee-def048118da9": {
+   "fit": 2,
+   "why": "Roblox gameplay and AI storytelling",
+   "viewers": "US or UK"
   }
  }
 }
