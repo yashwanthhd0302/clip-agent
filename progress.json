@@ -1,24 +1,15 @@
 {
  "current": "",
  "done": [
-  "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567",
   "https://contentrewards.com/c/campaigns/ddb5cfa6-8262-486b-95e0-e92cca541eda",
   "https://contentrewards.com/c/campaigns/deedd716-c906-4905-a830-cc48913e3c24",
   "https://contentrewards.com/c/campaigns/df1ae2b2-8847-4888-8246-d1cb16e24f13",
-  "https://contentrewards.com/c/campaigns/82e85110-8856-4d34-b668-ff959f87fcb4"
+  "https://contentrewards.com/c/campaigns/82e85110-8856-4d34-b668-ff959f87fcb4",
+  "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567"
  ],
  "told_empty": true,
  "link_messages": [],
- "parked": [
-  {
-   "url": "https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567",
-   "link_messages": [
-    48
-   ],
-   "tries": 1,
-   "until": "2026-12-26T08:26:05.873558+00:00"
-  }
- ],
+ "parked": [],
  "last_slot": "2026-12-26T13:00:00+00:00",
  "scheduled": [
   {
