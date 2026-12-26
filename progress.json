@@ -11,11 +11,5 @@
  "link_messages": [],
  "parked": [],
  "last_slot": "2026-12-26T13:00:00+00:00",
- "scheduled": [
-  {
-   "id": "NOmsLxRXiZM",
-   "at": "2026-12-26T13:00:00+00:00",
-   "campaign": "https://contentrewards.com/c/campaigns/deedd716-c906-4905-a830-cc48913e3c24"
-  }
- ]
+ "scheduled": []
 }
