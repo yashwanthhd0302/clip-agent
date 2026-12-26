@@ -50,7 +50,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 861.18,
+   "budget_left": 860.84,
    "creators": 11,
    "warnings": []
   },
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 957.0,
+   "budget_left": 956.68,
    "creators": 14,
    "warnings": [
     "some rules hidden until you join"
@@ -378,6 +378,11 @@
   "https://contentrewards.com/c/campaigns/9fe04686-f4b9-4725-bbc3-5fab7e70d1ec": {
    "fit": 0,
    "why": "Roblox gameplay and SaaS promo, not relevant",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/1b79b5dc-8e10-4454-b371-a22a20dfc3a0": {
+   "fit": 2,
+   "why": "Santa Cruz Medicinals lifestyle clips, not personal motivation",
    "viewers": "anywhere"
   }
  }
