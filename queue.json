@@ -50,7 +50,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 853.72,
+   "budget_left": 853.38,
    "creators": 11,
    "warnings": []
   },
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 955.31,
+   "budget_left": 952.94,
    "creators": 15,
    "warnings": [
     "some rules hidden until you join"
@@ -383,6 +383,21 @@
   "https://contentrewards.com/c/campaigns/1b79b5dc-8e10-4454-b371-a22a20dfc3a0": {
    "fit": 2,
    "why": "Santa Cruz Medicinals lifestyle clips, not personal motivation",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/bacd1604-6de1-48c7-898b-fd8a80619243": {
+   "fit": 2,
+   "why": "Developer explains app for daily tracking",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/778eff52-25a2-4ff2-a8d1-bb396ab645c9": {
+   "fit": 1,
+   "why": "Cannabis brand promotional content",
+   "viewers": "US or UK"
+  },
+  "https://contentrewards.com/c/campaigns/10c8b6cb-355f-495f-b956-703b16c90dcb": {
+   "fit": 0,
+   "why": "Funny Twitch streaming highlights",
    "viewers": "anywhere"
   }
  }
