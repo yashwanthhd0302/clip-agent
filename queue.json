@@ -50,8 +50,8 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 852.81,
-   "creators": 11,
+   "budget_left": 847.14,
+   "creators": 12,
    "warnings": []
   },
   {
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 951.75,
+   "budget_left": 950.54,
    "creators": 15,
    "warnings": [
     "some rules hidden until you join"
@@ -399,6 +399,16 @@
    "fit": 0,
    "why": "Funny Twitch streaming highlights",
    "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/814004f2-5673-43b0-8ea4-d917ca3726c1": {
+   "fit": 3,
+   "why": "Live futures trading commentary",
+   "viewers": "US or UK"
+  },
+  "https://contentrewards.com/c/campaigns/4f1aa9f9-0698-4880-8072-2a031c902365": {
+   "fit": 2,
+   "why": "Motocross race highlights",
+   "viewers": "US or UK"
   }
  }
 }
