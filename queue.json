@@ -50,7 +50,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 847.14,
+   "budget_left": 846.84,
    "creators": 12,
    "warnings": []
   },
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 950.54,
+   "budget_left": 950.51,
    "creators": 15,
    "warnings": [
     "some rules hidden until you join"
@@ -409,6 +409,16 @@
    "fit": 2,
    "why": "Motocross race highlights",
    "viewers": "US or UK"
+  },
+  "https://contentrewards.com/c/campaigns/b580734e-af09-427f-bca5-61bfb4b7daa9": {
+   "fit": 0,
+   "why": "gaming streamer clips",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/f0ae8d65-caff-47e3-ac24-c5264a0c8880": {
+   "fit": 0,
+   "why": "sports highlight clips",
+   "viewers": "anywhere"
   }
  }
 }
