@@ -50,7 +50,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 817.85,
+   "budget_left": 815.49,
    "creators": 15,
    "warnings": []
   },
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 949.33,
+   "budget_left": 949.31,
    "creators": 15,
    "warnings": [
     "some rules hidden until you join"
@@ -418,6 +418,21 @@
   "https://contentrewards.com/c/campaigns/f0ae8d65-caff-47e3-ac24-c5264a0c8880": {
    "fit": 0,
    "why": "sports highlight clips",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/02b3f890-df51-437c-b276-fe42524c50f5": {
+   "fit": 0,
+   "why": "Holiday footage, not personal motivational talk.",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/060635de-eda4-4ed0-a019-b6ab1f5e2c46": {
+   "fit": 0,
+   "why": "Comedy/music clips, not motivational personal story.",
+   "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/78767c21-2f19-4025-8ef2-e6feacee42fc": {
+   "fit": 0,
+   "why": "Fortnite map gameplay, unrelated to personal talks.",
    "viewers": "anywhere"
   }
  }
