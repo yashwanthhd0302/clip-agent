@@ -8,7 +8,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.5,
    "min_payout": 2.0,
-   "budget_left": 2981.66,
+   "budget_left": 2981.64,
    "creators": 6,
    "warnings": [
     "some rules hidden until you join"
@@ -24,6 +24,20 @@
    "min_payout": 5.0,
    "budget_left": 736.7,
    "creators": 6,
+   "warnings": [
+    "some rules hidden until you join"
+   ]
+  },
+  {
+   "title": "Scott Leonard Clipping Campaign: $1.50/1K Views Before Fees",
+   "url": "https://contentrewards.com/c/campaigns/7ea48b1f-51f6-485c-86ce-665fe92a4125",
+   "why": "Scott Leonard shares motivation, mindset, personal growth, business insights",
+   "fit": 9,
+   "viewers": "US or UK",
+   "rate_per_1k": 1.5,
+   "min_payout": 5.0,
+   "budget_left": 722.66,
+   "creators": 42,
    "warnings": [
     "some rules hidden until you join"
    ]
@@ -50,8 +64,8 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 802.12,
-   "creators": 16,
+   "budget_left": 665.89,
+   "creators": 18,
    "warnings": []
   },
   {
@@ -62,7 +76,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 934.95,
+   "budget_left": 934.94,
    "creators": 15,
    "warnings": [
     "some rules hidden until you join"
@@ -434,6 +448,16 @@
    "fit": 0,
    "why": "Fortnite map gameplay, unrelated to personal talks.",
    "viewers": "anywhere"
+  },
+  "https://contentrewards.com/c/campaigns/7ea48b1f-51f6-485c-86ce-665fe92a4125": {
+   "fit": 9,
+   "why": "Scott Leonard shares motivation, mindset, personal growth, business insights",
+   "viewers": "US or UK"
+  },
+  "https://contentrewards.com/c/campaigns/9f4f7819-8e57-486e-8d69-f86f90a41038": {
+   "fit": 2,
+   "why": "Street interviews focusing on funny, wild answers",
+   "viewers": "US or UK"
   }
  }
 }
