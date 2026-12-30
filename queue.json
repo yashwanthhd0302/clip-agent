@@ -8,7 +8,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.5,
    "min_payout": 2.0,
-   "budget_left": 2981.7,
+   "budget_left": 2981.66,
    "creators": 6,
    "warnings": [
     "some rules hidden until you join"
@@ -50,7 +50,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 2.0,
    "min_payout": 4.0,
-   "budget_left": 802.96,
+   "budget_left": 802.12,
    "creators": 16,
    "warnings": []
   },
@@ -62,7 +62,7 @@
    "viewers": "US or UK",
    "rate_per_1k": 1.0,
    "min_payout": 1.0,
-   "budget_left": 935.03,
+   "budget_left": 934.95,
    "creators": 15,
    "warnings": [
     "some rules hidden until you join"
