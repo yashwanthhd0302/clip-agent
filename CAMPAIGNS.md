@@ -1,69 +1,69 @@
-Last checked: 2027-01-01 19:14 UTC
+Last checked: 2027-01-02 01:25 UTC
 
 # 44 matching campaigns
 
-Checked 700 campaign pages; 0 could not be read.
+Checked 698 campaign pages; 0 could not be read.
 
 | Campaign | Per 1K views | Views before first payout | Budget left | Creators | Watch out for |
 |---|---|---|---|---|---|
 | [Reveal Vault Clipping Campaign: $2.25/1K Views Before Fees](https://contentrewards.com/c/campaigns/3aea6a79-5ea5-4b09-86dc-464037cf8845) | $2.25 | 3,333 | $2,989 | 0 | some rules hidden until you join |
-| [Bunch O Balloons Clipping / Clip Influence Campaign](https://contentrewards.com/c/campaigns/f85b41dd-a240-403a-847f-e50d83133d31) | $2.00 | 1,000 | $6,869 | 16 | some rules hidden until you join |
+| [Bunch O Balloons Clipping / Clip Influence Campaign](https://contentrewards.com/c/campaigns/f85b41dd-a240-403a-847f-e50d83133d31) | $2.00 | 1,000 | $6,806 | 16 | some rules hidden until you join |
 | [Matchday Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/4a7dff1e-ac34-4d20-9fa0-4dd3375f60c8) | $2.00 | 2,000 | $2,300 | ? | some rules hidden until you join |
-| [ClipLaunch Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/b580734e-af09-427f-bca5-61bfb4b7daa9) | $1.50 | 2,000 | $3,037 | 1 | - |
+| [ClipLaunch Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/b580734e-af09-427f-bca5-61bfb4b7daa9) | $1.50 | 2,000 | $3,026 | 2 | - |
 | [Dana Kemp (CEO & Influencer of Kemp Beauty) Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/f4921521-a421-4162-9915-7c3101aef5e7) | $2.00 | 2,500 | $1,993 | 2 | - |
 | [Nas2Go Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/e4f4287a-bea2-442f-88a4-eb2c71e9c97a) | $1.00 | 1,000 | $3,000 | 0 | some rules hidden until you join |
 | [PsyopAnime Clipping Campaign: $3.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/99dea944-a29a-4169-8aaf-d6bd6b9ab5bc) | $3.00 | 2,000 | $1,000 | ? | some rules hidden until you join |
-| [DayOne Performance GmbH Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567) | $1.50 | 1,333 | $2,982 | 6 | some rules hidden until you join |
 | [Storyboat Global Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/0a58a063-f14d-4de9-98ba-d5215209a666) | $1.50 | 1,000 | $2,309 | 4 | - |
 | [MyPip Dragons' Den Clipping / ClipUp Official Clipping Campaign](https://contentrewards.com/c/campaigns/b1c694dd-51a4-428e-ac62-10dadd558c09) | $1.25 | 0 | $2,079 | 1 | pay depends on viewers' country, audience country rule |
 | [Parrot Finance Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/44d6e9e6-42b6-4ff3-b646-4e5a1395b601) | $1.50 | 3,000 | $4,165 | 17 | some rules hidden until you join |
 | [ZZEND Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/3f6c42ac-2e20-489e-bbda-589e857dd765) | $2.00 | 1,000 | $1,000 | ? | some rules hidden until you join |
-| [VitaClips Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/778eff52-25a2-4ff2-a8d1-bb396ab645c9) | $1.00 | 5,000 | $6,607 | 27 | some rules hidden until you join |
-| [Builblox Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/9fe04686-f4b9-4725-bbc3-5fab7e70d1ec) | $2.00 | 1,000 | $1,937 | 12 | - |
-| [Skillry Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/644b8bbb-e5c5-4ec3-9b1f-76a057611b75) | $2.00 | 2,000 | $918 | 2 | some rules hidden until you join |
+| [VitaClips Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/778eff52-25a2-4ff2-a8d1-bb396ab645c9) | $1.00 | 5,000 | $6,497 | 27 | some rules hidden until you join |
+| [DayOne Performance GmbH Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/8b128705-3120-4e59-b8bb-03f21ed87567) | $1.50 | 1,333 | $2,925 | 18 | some rules hidden until you join |
+| [Builblox Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/9fe04686-f4b9-4725-bbc3-5fab7e70d1ec) | $2.00 | 1,000 | $1,865 | 14 | - |
+| [Skillry Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/644b8bbb-e5c5-4ec3-9b1f-76a057611b75) | $2.00 | 2,000 | $916 | 2 | some rules hidden until you join |
+| [Wahda Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/a32acf67-1f5b-4380-ba5e-2e5537c3d42a) | $1.50 | 3,333 | $1,000 | 0 | some rules hidden until you join |
 | [UnlockwithNate Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/763c5fa7-bf8b-408f-9791-228ddfd9cf39) | $1.50 | 667 | $1,000 | ? | some rules hidden until you join |
 | [Adamsoutthere Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/a0458f8f-f182-4639-848a-1b685aa3660d) | $2.00 | 1,500 | $969 | 4 | - |
 | [TwinClips AI Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/f8a2c413-1420-4504-a398-95c651ba10be) | $2.00 | 1,500 | $915 | 4 | some rules hidden until you join |
 | [Freedrama Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/f54cf10e-8308-4fb6-a62c-8e8cb8dc09b8) | $1.50 | 1,333 | $1,609 | 9 | some rules hidden until you join |
 | [YOOBOX Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/b639632e-ae2f-4833-ae75-9a07b77e7f1f) | $1.50 | 667 | $993 | 2 | some rules hidden until you join |
-| [Kitsch x Friends of Normie / Clip Farm Clipping Campaign](https://contentrewards.com/c/campaigns/32ed6e76-8908-4c67-a3b4-bf4b1983ed4a) | $1.50 | 2,500 | $6,133 | 72 | - |
+| [Kitsch x Friends of Normie / Clip Farm Clipping Campaign](https://contentrewards.com/c/campaigns/32ed6e76-8908-4c67-a3b4-bf4b1983ed4a) | $1.50 | 2,500 | $5,845 | 72 | - |
 | [Human Internet Project Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/3df6bfd8-ed2e-41df-a48e-ef3186f96724) | $1.00 | 1,000 | $1,000 | 0 | some rules hidden until you join |
 | [Oxford Management Consultancy Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/76b678c1-ef56-41ae-8512-d6b09e296e34) | $1.00 | 1,000 | $1,000 | 0 | some rules hidden until you join |
 | [imamofthepeople Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/514095a5-6805-4780-9dd4-b0f271513e46) | $1.50 | 667 | $740 | 2 | some rules hidden until you join |
-| [Wellwithall Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/ddb5cfa6-8262-486b-95e0-e92cca541eda) | $2.00 | 2,500 | $737 | 6 | some rules hidden until you join |
+| [Wellwithall Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/ddb5cfa6-8262-486b-95e0-e92cca541eda) | $2.00 | 2,500 | $731 | 6 | some rules hidden until you join |
 | [Laud Have Mercy Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/ef765ecc-e1a8-4ba3-ace3-ea58c2597762) | $1.00 | 1,000 | $989 | 1 | some rules hidden until you join |
-| [Tyr Gameplay Clipping / ClipLaunch: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/206c3009-e2eb-4e9f-bfc8-9270efdd382c) | $2.00 | 2,000 | $1,794 | 45 | - |
+| [Tyr Gameplay Clipping / ClipLaunch: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/206c3009-e2eb-4e9f-bfc8-9270efdd382c) | $2.00 | 2,000 | $1,788 | 45 | - |
 | [Acklemmingle Youtube Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/167af0b1-96f3-4fa8-8314-6d5d79b7ede0) | $1.00 | 2,500 | $904 | 6 | - |
-| [Ashton K. Marshall Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/63c86be3-49e3-4394-846d-c5e2f292d3b3) | $1.00 | 5,000 | $1,000 | 11 | - |
-| [Howard Lutnick Clipping / ClipUp Official Clipping Campaign](https://contentrewards.com/c/campaigns/0920f245-8601-407a-8531-c1ecd26233de) | $1.35 | 0 | $3,155 | 84 | pay depends on viewers' country |
-| [The 2nd Opinion Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/ea6d8f69-5311-4548-8597-5f067f8308a6) | $1.00 | 2,000 | $855 | 9 | - |
+| [Howard Lutnick Clipping / ClipUp Official Clipping Campaign](https://contentrewards.com/c/campaigns/0920f245-8601-407a-8531-c1ecd26233de) | $1.35 | 0 | $3,159 | 83 | pay depends on viewers' country |
+| [The 2nd Opinion Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/ea6d8f69-5311-4548-8597-5f067f8308a6) | $1.00 | 2,000 | $854 | 9 | - |
 | [CFROI Studio Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/f218daa8-43ba-4a7f-bb8f-302f615facc2) | $2.00 | 1,000 | $607 | 20 | - |
+| [Ashton K. Marshall Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/63c86be3-49e3-4394-846d-c5e2f292d3b3) | $1.00 | 5,000 | $1,000 | 15 | - |
 | [Fx City Campaign: $0.50–$1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/dd237345-dc67-42d9-933c-9770cd4b3cee) | $1.00 | 3,000 | $811 | 11 | some rules hidden until you join |
-| [ClipLaunch Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/bca8247f-c57c-419f-bca6-e5e5f370653c) | $1.00 | 1,000 | $951 | 16 | - |
 | [RG Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/b11beb88-f3aa-460e-a476-ebe74da3d08c) | $1.00 | 3,000 | $502 | 4 | some rules hidden until you join |
 | [Clipping Mart Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/82e85110-8856-4d34-b668-ff959f87fcb4) | $1.00 | 1,000 | $917 | 16 | some rules hidden until you join |
-| [Kenan Moussly Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/df1ae2b2-8847-4888-8246-d1cb16e24f13) | $2.00 | 2,000 | $535 | 23 | - |
+| [Kenan Moussly Clipping Campaign: $2.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/df1ae2b2-8847-4888-8246-d1cb16e24f13) | $2.00 | 2,000 | $530 | 23 | - |
 | [ferza Clipping Campaign: $3.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/1b79b5dc-8e10-4454-b371-a22a20dfc3a0) | $3.00 | 2,000 | $941 | 85 | some rules hidden until you join |
-| [YoungLA x Arman Tsarukyan / Clip Farm: $1.25/1K Views Before Fees](https://contentrewards.com/c/campaigns/fa713c7b-f0fe-443f-9d74-58f05a078647) | $1.25 | 2,000 | $614 | 20 | - |
+| [YoungLA x Arman Tsarukyan / Clip Farm: $1.25/1K Views Before Fees](https://contentrewards.com/c/campaigns/fa713c7b-f0fe-443f-9d74-58f05a078647) | $1.25 | 2,000 | $613 | 20 | - |
 | [Drew Deals Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/5f98d9ca-9fac-44c2-9a85-99e4fbc01b87) | $1.00 | 1,000 | $612 | 20 | - |
-| [Scott Leonard Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/7ea48b1f-51f6-485c-86ce-665fe92a4125) | $1.50 | 3,333 | $609 | 42 | some rules hidden until you join |
-| [harley cameron clipping Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/060635de-eda4-4ed0-a019-b6ab1f5e2c46) | $1.00 | 1,000 | $708 | 36 | some rules hidden until you join |
+| [Scott Leonard Clipping Campaign: $1.50/1K Views Before Fees](https://contentrewards.com/c/campaigns/7ea48b1f-51f6-485c-86ce-665fe92a4125) | $1.50 | 3,333 | $589 | 41 | some rules hidden until you join |
+| [ClipLaunch Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/bca8247f-c57c-419f-bca6-e5e5f370653c) | $1.00 | 2,000 | $871 | 48 | - |
+| [harley cameron clipping Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/060635de-eda4-4ed0-a019-b6ab1f5e2c46) | $1.00 | 1,000 | $655 | 37 | some rules hidden until you join |
 | [The Gap King Clipping Campaign: $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/deedd716-c906-4905-a830-cc48913e3c24) | $1.00 | 5,000 | $993 | 73 | some rules hidden until you join |
-| [Sound Network Clipping Campaign: Up to $1.00/1K Views Before Fees](https://contentrewards.com/c/campaigns/f27fd3d6-2eff-4d11-8cfa-2fa31a64cd3d) | $1.00 | 0 | $606 | 41 | pay depends on viewers' country |
 
 Skipped:
-- wrong platform: 308
-- doesn't mention footage to clip: 74
-- UGC or music, not clipping: 65
-- rate too low: 56
+- wrong platform: 307
+- doesn't mention footage to clip: 76
+- UGC or music, not clipping: 64
+- rate too low: 54
 - budget nearly gone: 54
-- needs filming or a slideshow: 33
+- needs filming or a slideshow: 24
 - not pay-per-view: 21
 - needs a link, clicks or signups: 10
-- topic you skip: 7
-- too old: 6
-- minimum payout too high: 5
+- topic you skip: 9
+- no files to clip from: 9
+- too old: 8
+- minimum payout too high: 6
 - too many creators: 5
-- no files to clip from: 5
 - other language: 4
 - only for one country: 3
